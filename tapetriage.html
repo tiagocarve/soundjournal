@@ -1,0 +1,1567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TapeTriage</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'Menlo', 'monospace'],
+          },
+          colors: {
+            studio: {
+              bg: '#111317',
+              panel: '#16191f',
+              row: '#1c2028',
+              border: '#242830',
+              accent: '#38bdf8',
+              amber: '#f59e0b',
+              keep: '#10b981',
+              rej: '#f43f5e',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      height: 100%;
+      margin: 0;
+      background-color: #111317;
+      color: #d8dee9;
+      font-variant-numeric: tabular-nums;
+      overflow: hidden;
+    }
+
+    /* Minimal dark scrollbars */
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: #111317; }
+    ::-webkit-scrollbar-thumb { background: #242830; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #343a46; }
+
+    /* Crisp compact volume slider */
+    input[type="range"].vol-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"].vol-slider::-webkit-slider-runnable-track {
+      height: 3px;
+      background: #242830;
+      border-radius: 2px;
+    }
+    input[type="range"].vol-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 10px;
+      height: 10px;
+      border-radius: 2px;
+      background: #38bdf8;
+      margin-top: -3.5px;
+    }
+  </style>
+</head>
+<body class="flex flex-col h-screen select-none bg-studio-bg text-slate-200 font-sans">
+
+  <!-- TOP: Resonic-Style Transport & Interactive Waveform Bar -->
+  <section class="bg-studio-panel border-b border-studio-border flex flex-col sm:flex-row items-stretch h-auto sm:h-24 shrink-0">
+
+    <!-- Left: Transport Controls, Timecode & Volume -->
+    <div class="px-3.5 py-2.5 sm:w-80 border-b sm:border-b-0 sm:border-r border-studio-border flex flex-col justify-between shrink-0 bg-studio-bg/50">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1">
+          <button id="prevBtn" type="button" title="Previous (Up)" class="w-7 h-7 rounded bg-studio-panel hover:bg-studio-row border border-studio-border flex items-center justify-center text-slate-300 transition">
+            <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+          </button>
+          <button id="playPauseBtn" type="button" title="Play / Pause (Space)" class="w-8 h-7 rounded bg-studio-accent/15 hover:bg-studio-accent/25 border border-studio-accent/50 flex items-center justify-center text-studio-accent transition">
+            <svg id="playIcon" class="w-4 h-4 ml-0.5" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            <svg id="pauseIcon" class="w-4 h-4 hidden" fill="currentColor" viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>
+          </button>
+          <button id="stopBtn" type="button" title="Stop" class="w-7 h-7 rounded bg-studio-panel hover:bg-studio-row border border-studio-border flex items-center justify-center text-slate-300 transition">
+            <svg class="w-3 h-3" fill="currentColor" viewBox="0 0 24 24"><path d="M6 6h12v12H6z"/></svg>
+          </button>
+          <button id="nextBtn" type="button" title="Next (Down)" class="w-7 h-7 rounded bg-studio-panel hover:bg-studio-row border border-studio-border flex items-center justify-center text-slate-300 transition">
+            <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+          </button>
+        </div>
+
+        <!-- Volume -->
+        <div class="flex items-center gap-1.5" title="Output Volume">
+          <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zm4.54 3.46a5 5 0 010 7.07"/></svg>
+          <input id="volumeSlider" type="range" min="0" max="1" step="0.01" value="0.9" class="vol-slider w-16" />
+        </div>
+      </div>
+
+      <!-- Large Crisp Digital Timecode Readout -->
+      <div class="flex items-baseline justify-between mt-1.5">
+        <div class="font-mono text-base tracking-tight font-medium text-white">
+          <span id="timeElapsed" class="text-studio-accent">00:00.00</span>
+          <span class="text-slate-600 mx-0.5">/</span>
+          <span id="timeTotal" class="text-slate-400">00:00.00</span>
+        </div>
+        <label class="inline-flex items-center gap-1 text-[11px] text-slate-400 cursor-pointer" title="Automatically play when navigating with Up/Down arrows">
+          <input id="autoPlayChk" type="checkbox" checked class="rounded-sm bg-studio-bg border-studio-border text-studio-accent focus:ring-0 w-3 h-3" />
+          <span>Autoplay</span>
+        </label>
+      </div>
+    </div>
+
+    <!-- Center/Right: Interactive High-Res Canvas Waveform -->
+    <div id="waveformContainer" class="relative flex-1 min-w-0 h-20 sm:h-full bg-[#111317] cursor-crosshair overflow-hidden">
+      <canvas id="waveformCanvas" class="block w-full h-full"></canvas>
+
+      <!-- Active File Overlay Label (Top-Left of Waveform) -->
+      <div class="absolute top-1.5 left-2.5 pointer-events-none flex items-center gap-2 max-w-[75%]">
+        <span id="waveTrackLabel" class="font-mono text-[11px] text-slate-400 truncate bg-[#111317]/80 px-1.5 py-0.5 rounded border border-studio-border/60">
+          No audio loaded
+        </span>
+        <span id="waveDecodeBadge" class="hidden font-mono text-[10px] text-amber-400 bg-[#111317]/90 px-1.5 py-0.5 rounded border border-amber-500/40 animate-pulse">
+          Decoding waveform...
+        </span>
+      </div>
+
+      <!-- Hover Scrub Tooltip -->
+      <div id="waveHoverTooltip" class="hidden absolute top-1.5 pointer-events-none font-mono text-[10px] text-slate-200 bg-studio-panel/95 border border-studio-border px-1.5 py-0.5 rounded shadow">
+        00:00.00
+      </div>
+    </div>
+  </section>
+
+  <!-- SECOND ROW: Compact Rule & Selection Bar -->
+  <section class="bg-studio-panel border-b border-studio-border px-3 py-1.5 flex flex-wrap items-center gap-2 text-xs shrink-0">
+    <button id="openFolderBtn" type="button" class="px-2.5 py-1 rounded bg-studio-row hover:bg-[#252a35] border border-studio-border text-white font-medium flex items-center gap-1.5 transition">
+      <svg class="w-3.5 h-3.5 text-studio-accent" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"/></svg>
+      <span>Open Folder</span>
+    </button>
+    <input id="fallbackFolderInput" type="file" webkitdirectory directory multiple hidden />
+
+    <div class="h-4 w-px bg-studio-border mx-0.5 hidden sm:block"></div>
+
+    <!-- Device Token -->
+    <div class="flex items-center gap-1">
+      <span class="text-slate-500 text-[11px]">Device:</span>
+      <input id="defaultDeviceInput" type="text" value="DR05XP" list="deviceSuggestions" class="w-20 bg-studio-bg border border-studio-border focus:border-studio-accent rounded px-2 py-0.5 font-mono text-xs text-slate-200 focus:outline-none" />
+      <datalist id="deviceSuggestions">
+        <option value="DR05XP"></option>
+        <option value="H1"></option>
+        <option value="H6"></option>
+        <option value="WireTap"></option>
+        <option value="iPhone"></option>
+        <option value="Minidisc"></option>
+      </datalist>
+      <button id="applyDeviceBtn" type="button" title="Apply device token to all rows" class="px-1.5 py-0.5 rounded bg-studio-bg hover:bg-studio-row border border-studio-border text-[11px] text-slate-400 hover:text-slate-200">
+        All
+      </button>
+    </div>
+
+    <!-- Timestamp Mode -->
+    <div class="flex items-center gap-1">
+      <span class="text-slate-500 text-[11px]">Time:</span>
+      <select id="timeModeSelect" class="bg-studio-bg border border-studio-border focus:border-studio-accent rounded px-2 py-0.5 text-xs text-slate-200 focus:outline-none">
+        <option value="start">Start Time (Calc)</option>
+        <option value="finish">Finish Time (Last Modified)</option>
+      </select>
+    </div>
+
+    <!-- Clock Offset -->
+    <div class="flex items-center gap-1" title="Clock drift offset in minutes">
+      <span class="text-slate-500 text-[11px]">Offset:</span>
+      <input id="offsetMinInput" type="number" value="0" step="1" class="w-12 bg-studio-bg border border-studio-border focus:border-studio-accent rounded px-1.5 py-0.5 font-mono text-xs text-right text-slate-200 focus:outline-none" />
+      <span class="text-slate-500 text-[11px]">m</span>
+    </div>
+
+    <!-- Optional Duration Token -->
+    <label class="inline-flex items-center gap-1 text-slate-300 cursor-pointer px-1" title="Insert compact duration token e.g. 04m18s">
+      <input id="includeDurChk" type="checkbox" class="rounded-sm bg-studio-bg border-studio-border text-studio-accent focus:ring-0 w-3.5 h-3.5" />
+      <span class="text-[11px]">Duration (<code class="font-mono text-slate-400">04m18s</code>)</span>
+    </label>
+
+    <!-- Optional Tag Rej in Name -->
+    <label class="inline-flex items-center gap-1 text-slate-300 cursor-pointer px-1" title="Append _REJ to files marked Rej so they are easy to spot and delete manually">
+      <input id="tagRejChk" type="checkbox" class="rounded-sm bg-studio-bg border-studio-border text-rose-400 focus:ring-0 w-3.5 h-3.5" />
+      <span class="text-[11px]">Tag Rej (<code class="font-mono text-rose-400">_REJ</code>)</span>
+    </label>
+
+    <div class="h-4 w-px bg-studio-border mx-0.5 hidden md:block"></div>
+
+    <!-- Batch Selection Controls for Rename? Checkboxes -->
+    <div class="flex flex-wrap items-center gap-1 text-[11px]">
+      <button id="tickAllBtn" type="button" class="px-1.5 py-0.5 rounded bg-studio-bg hover:bg-studio-row border border-studio-border text-slate-300 transition">
+        Tick All
+      </button>
+      <button id="untickAllBtn" type="button" class="px-1.5 py-0.5 rounded bg-studio-bg hover:bg-studio-row border border-studio-border text-slate-300 transition">
+        Untick All
+      </button>
+      <button id="tickKeepBtn" type="button" class="px-1.5 py-0.5 rounded bg-studio-bg hover:bg-studio-row border border-studio-border text-emerald-400 transition">
+        Tick Keep
+      </button>
+      <button id="untickRejBtn" type="button" class="px-1.5 py-0.5 rounded bg-studio-bg hover:bg-studio-row border border-studio-border text-rose-400 transition">
+        Untick Rej
+      </button>
+    </div>
+
+    <!-- Primary Rename (N) & Export Menu -->
+    <div class="flex items-center gap-1.5 ml-auto">
+      <button id="applyRenamesBtn" type="button" disabled class="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-35 disabled:pointer-events-none text-white font-medium font-mono text-xs transition">
+        Rename (0)
+      </button>
+
+      <div class="relative" id="exportWrap">
+        <button id="exportBtn" type="button" disabled class="px-2.5 py-1 rounded bg-studio-row hover:bg-[#252a35] disabled:opacity-35 disabled:pointer-events-none border border-studio-border text-slate-200 flex items-center gap-1 transition">
+          <span>Export</span>
+          <svg class="w-3 h-3 text-slate-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+        </button>
+        <div id="exportMenu" class="hidden absolute right-0 mt-1 w-56 rounded bg-studio-panel border border-studio-border shadow-xl py-1 z-40 text-xs">
+          <button id="expBruBtn" type="button" class="w-full text-left px-3 py-1.5 hover:bg-studio-row text-slate-200 flex justify-between">
+            <span>BRU Rename-Pairs</span><span class="font-mono text-slate-500">.txt</span>
+          </button>
+          <button id="expPs1Btn" type="button" class="w-full text-left px-3 py-1.5 hover:bg-studio-row text-slate-200 flex justify-between">
+            <span>PowerShell Script</span><span class="font-mono text-slate-500">.ps1</span>
+          </button>
+          <button id="expShBtn" type="button" class="w-full text-left px-3 py-1.5 hover:bg-studio-row text-slate-200 flex justify-between">
+            <span>Shell Script</span><span class="font-mono text-slate-500">.sh</span>
+          </button>
+          <button id="expCsvBtn" type="button" class="w-full text-left px-3 py-1.5 hover:bg-studio-row text-slate-200 flex justify-between">
+            <span>CSV Table</span><span class="font-mono text-slate-500">.csv</span>
+          </button>
+          <div class="my-1 border-t border-studio-border"></div>
+          <button id="expMdBtn" type="button" class="w-full text-left px-3 py-1.5 hover:bg-studio-row text-amber-300 flex justify-between">
+            <span>Triage Log</span><span class="font-mono text-slate-500">.md</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MAIN WORKSPACE: Full-Height Dense File Table / Minimal Empty Dropzone -->
+  <main id="workspaceMain" class="flex-1 min-h-0 overflow-auto relative bg-studio-bg">
+
+    <!-- Minimal Empty Dropzone (Zero Demo Files) -->
+    <div id="emptyDropzone" class="h-full flex flex-col items-center justify-center p-6 text-center">
+      <div id="dropTargetBox" class="border border-dashed border-studio-border hover:border-studio-accent/60 bg-studio-panel/40 rounded-lg px-8 py-10 max-w-md w-full transition cursor-pointer">
+        <div class="font-mono text-xs uppercase tracking-widest text-slate-500 mb-2">TapeTriage // Audio Ingest</div>
+        <p class="text-sm text-slate-300 mb-4">
+          Open a local recorder folder to inspect waveforms, calculate <span class="font-mono text-studio-accent">Modified − Duration</span> start times, and batch rename ticked captures.
+        </p>
+        <button id="dropzoneOpenBtn" type="button" class="px-4 py-1.5 rounded bg-studio-row hover:bg-[#252a35] border border-studio-border text-xs font-medium text-white transition">
+          Open Audio Folder
+        </button>
+      </div>
+    </div>
+
+    <!-- Dense Resonic-Style Table -->
+    <table id="fileTable" class="hidden w-full text-left border-collapse text-xs">
+      <thead class="bg-studio-panel sticky top-0 z-20 border-b border-studio-border text-[11px] font-medium text-slate-400">
+        <tr>
+          <th class="py-1.5 px-2 w-14 text-center border-r border-studio-border/60" title="Tick files to include in Rename">Rename?</th>
+          <th class="py-1.5 px-2 w-14 text-center border-r border-studio-border/60">Status</th>
+          <th class="py-1.5 px-2.5 border-r border-studio-border/60">Current Name</th>
+          <th class="py-1.5 px-2.5 border-r border-studio-border/60 text-emerald-400">New Name</th>
+          <th class="py-1.5 px-2 w-20 text-right border-r border-studio-border/60">Duration</th>
+          <th class="py-1.5 px-2.5 w-36 border-r border-studio-border/60 text-slate-400">Modified</th>
+          <th class="py-1.5 px-2.5 w-36 border-r border-studio-border/60 text-studio-accent">Calc Start</th>
+          <th class="py-1.5 px-1.5 w-32 border-r border-studio-border/60">Subject</th>
+          <th class="py-1.5 px-1.5 w-36">Extra Tags</th>
+        </tr>
+      </thead>
+      <tbody id="fileTbody" class="divide-y divide-studio-border/50"></tbody>
+    </table>
+  </main>
+
+  <!-- BOTTOM: Minimal 1-Line Studio Status Bar -->
+  <footer class="bg-studio-panel border-t border-studio-border px-3 py-1 flex items-center justify-between gap-4 text-[11px] font-mono text-slate-400 shrink-0">
+    <div class="flex items-center gap-3 min-w-0 truncate">
+      <span id="statusFolder" class="text-slate-300 truncate">No folder</span>
+      <span class="text-studio-border">|</span>
+      <span id="statusCounts">0 files (00:00) · 0 ticked</span>
+      <span class="text-studio-border hidden md:inline">|</span>
+      <span id="statusAudioInfo" class="hidden md:inline text-slate-400">—</span>
+    </div>
+    <div class="hidden lg:flex items-center gap-2.5 text-[10px] text-slate-500 shrink-0">
+      <span>[Space] Play</span>
+      <span>[↑/↓] Track</span>
+      <span>[←/→] ±5s</span>
+      <span>[K] Keep</span>
+      <span>[X] Rej</span>
+      <span>[Enter] Subject</span>
+      <span>[Tab] Tags</span>
+    </div>
+  </footer>
+
+  <!-- Minimal Modal (No alert/confirm) -->
+  <div id="modalOverlay" class="hidden fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
+    <div class="bg-studio-panel border border-studio-border rounded-lg max-w-md w-full p-4 shadow-2xl flex flex-col gap-3">
+      <div class="flex items-center justify-between border-b border-studio-border pb-2">
+        <h3 id="modalTitle" class="text-xs font-semibold uppercase tracking-wider text-white">Confirm</h3>
+        <button id="modalCloseX" type="button" class="text-slate-400 hover:text-white text-xs">✕</button>
+      </div>
+      <div id="modalContent" class="text-xs text-slate-300 leading-relaxed space-y-2"></div>
+      <div id="modalButtons" class="flex justify-end gap-2 pt-1"></div>
+    </div>
+  </div>
+
+  <!-- Minimal Status Toast -->
+  <div id="toastMsg" class="hidden fixed bottom-8 right-3 z-50 bg-studio-row border border-studio-border text-slate-200 px-3 py-1.5 rounded text-xs font-mono shadow-lg"></div>
+
+  <audio id="audioPlayer" preload="metadata"></audio>
+
+  <script>
+    // =========================================================================
+    // State & Configuration
+    // =========================================================================
+    const AUDIO_EXTS = new Set(["wav", "mp3", "flac", "aiff", "aif", "m4a", "ogg", "opus"]);
+
+    const state = {
+      folderName: "",
+      dirHandle: null,
+      canDirectRename: false,
+      items: [],
+      selectedId: null,
+      timeMode: "start",       // start | finish
+      offsetMin: 0,
+      defaultDevice: "DR05XP",
+      includeDuration: false,
+      tagRejInName: false,
+      autoPlayOnSelect: true,
+      isPlaying: false,
+      currentBlobUrl: null,
+
+      // Waveform state
+      peaks: null,
+      isDecoding: false,
+      hoverRatio: null,
+      isScrubbing: false
+    };
+
+    let sharedAudioCtx = null;
+    function getAudioContext() {
+      if (!sharedAudioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) sharedAudioCtx = new Ctx();
+      }
+      return sharedAudioCtx;
+    }
+
+    // =========================================================================
+    // DOM Elements
+    // =========================================================================
+    const el = {
+      prevBtn: document.getElementById("prevBtn"),
+      playPauseBtn: document.getElementById("playPauseBtn"),
+      stopBtn: document.getElementById("stopBtn"),
+      nextBtn: document.getElementById("nextBtn"),
+      playIcon: document.getElementById("playIcon"),
+      pauseIcon: document.getElementById("pauseIcon"),
+      volumeSlider: document.getElementById("volumeSlider"),
+      timeElapsed: document.getElementById("timeElapsed"),
+      timeTotal: document.getElementById("timeTotal"),
+      autoPlayChk: document.getElementById("autoPlayChk"),
+
+      waveformContainer: document.getElementById("waveformContainer"),
+      waveformCanvas: document.getElementById("waveformCanvas"),
+      waveTrackLabel: document.getElementById("waveTrackLabel"),
+      waveDecodeBadge: document.getElementById("waveDecodeBadge"),
+      waveHoverTooltip: document.getElementById("waveHoverTooltip"),
+
+      openFolderBtn: document.getElementById("openFolderBtn"),
+      dropzoneOpenBtn: document.getElementById("dropzoneOpenBtn"),
+      dropTargetBox: document.getElementById("dropTargetBox"),
+      fallbackFolderInput: document.getElementById("fallbackFolderInput"),
+      defaultDeviceInput: document.getElementById("defaultDeviceInput"),
+      applyDeviceBtn: document.getElementById("applyDeviceBtn"),
+      timeModeSelect: document.getElementById("timeModeSelect"),
+      offsetMinInput: document.getElementById("offsetMinInput"),
+      includeDurChk: document.getElementById("includeDurChk"),
+      tagRejChk: document.getElementById("tagRejChk"),
+
+      tickAllBtn: document.getElementById("tickAllBtn"),
+      untickAllBtn: document.getElementById("untickAllBtn"),
+      tickKeepBtn: document.getElementById("tickKeepBtn"),
+      untickRejBtn: document.getElementById("untickRejBtn"),
+
+      applyRenamesBtn: document.getElementById("applyRenamesBtn"),
+      exportBtn: document.getElementById("exportBtn"),
+      exportMenu: document.getElementById("exportMenu"),
+      expBruBtn: document.getElementById("expBruBtn"),
+      expPs1Btn: document.getElementById("expPs1Btn"),
+      expShBtn: document.getElementById("expShBtn"),
+      expCsvBtn: document.getElementById("expCsvBtn"),
+      expMdBtn: document.getElementById("expMdBtn"),
+
+      emptyDropzone: document.getElementById("emptyDropzone"),
+      fileTable: document.getElementById("fileTable"),
+      fileTbody: document.getElementById("fileTbody"),
+
+      statusFolder: document.getElementById("statusFolder"),
+      statusCounts: document.getElementById("statusCounts"),
+      statusAudioInfo: document.getElementById("statusAudioInfo"),
+
+      modalOverlay: document.getElementById("modalOverlay"),
+      modalTitle: document.getElementById("modalTitle"),
+      modalContent: document.getElementById("modalContent"),
+      modalButtons: document.getElementById("modalButtons"),
+      modalCloseX: document.getElementById("modalCloseX"),
+      toastMsg: document.getElementById("toastMsg"),
+      audioPlayer: document.getElementById("audioPlayer")
+    };
+
+    // =========================================================================
+    // Formatting & Start-Time Calculation Helpers
+    // =========================================================================
+    function pad2(n) {
+      return String(Math.floor(Math.abs(n))).padStart(2, "0");
+    }
+
+    function formatTimecode(sec) {
+      if (!Number.isFinite(sec) || sec < 0) return "00:00.00";
+      const mins = Math.floor(sec / 60);
+      const secs = Math.floor(sec % 60);
+      const centis = Math.floor((sec % 1) * 100);
+      return `${pad2(mins)}:${pad2(secs)}.${pad2(centis)}`;
+    }
+
+    function formatDurationShort(sec) {
+      if (!Number.isFinite(sec) || sec < 0) return "—";
+      const total = Math.round(sec);
+      const h = Math.floor(total / 3600);
+      const m = Math.floor((total % 3600) / 60);
+      const s = total % 60;
+      if (h > 0) return `${h}:${pad2(m)}:${pad2(s)}`;
+      return `${pad2(m)}:${pad2(s)}`;
+    }
+
+    function formatDurationToken(sec) {
+      if (!Number.isFinite(sec) || sec <= 0) return "";
+      const total = Math.round(sec);
+      const h = Math.floor(total / 3600);
+      const m = Math.floor((total % 3600) / 60);
+      const s = total % 60;
+      if (h > 0) return `${h}h${pad2(m)}m${pad2(s)}s`;
+      return `${pad2(m)}m${pad2(s)}s`;
+    }
+
+    function formatDisplayDateTime(d) {
+      if (!d || isNaN(d.getTime())) return "—";
+      return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    }
+
+    function formatFilenameStamp(d) {
+      if (!d || isNaN(d.getTime())) return "00000000_0000";
+      return `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}_${pad2(d.getHours())}${pad2(d.getMinutes())}`;
+    }
+
+    function formatBytes(bytes) {
+      if (!bytes) return "0 B";
+      const units = ["B", "KB", "MB", "GB"];
+      const i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+      return `${(bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+    }
+
+    function sanitizeToken(raw, lower = false) {
+      let s = String(raw || "")
+        .trim()
+        .replace(/[<>:"/\\|?*\x00-\x1F]/g, "")
+        .replace(/\s+/g, "_");
+      return lower ? s.toLowerCase() : s;
+    }
+
+    function computeCalcStartDate(item) {
+      const finishMs = item.lastModifiedMs;
+      const durMs = (Number.isFinite(item.durationSec) && item.durationSec > 0) ? item.durationSec * 1000 : 0;
+      const offsetMs = (Number(state.offsetMin) || 0) * 60 * 1000;
+      return new Date((finishMs - durMs) + offsetMs);
+    }
+
+    function computeTargetDate(item) {
+      const finishMs = item.lastModifiedMs;
+      const durMs = (Number.isFinite(item.durationSec) && item.durationSec > 0) ? item.durationSec * 1000 : 0;
+      const offsetMs = (Number(state.offsetMin) || 0) * 60 * 1000;
+      const baseMs = state.timeMode === "start" ? (finishMs - durMs) : finishMs;
+      return new Date(baseMs + offsetMs);
+    }
+
+    function recomputeAllFilenames() {
+      const seen = new Map();
+
+      for (const item of state.items) {
+        item.calcStartDate = computeCalcStartDate(item);
+        const targetDt = computeTargetDate(item);
+        const parts = [formatFilenameStamp(targetDt)];
+
+        if (state.includeDuration) {
+          const durTok = formatDurationToken(item.durationSec);
+          if (durTok) parts.push(durTok);
+        }
+
+        const devTok = sanitizeToken(item.device, false);
+        if (devTok) parts.push(devTok);
+
+        const subjTok = sanitizeToken(item.subject, true);
+        if (subjTok) parts.push(subjTok);
+
+        const rawTags = String(item.tags || "").trim();
+        if (rawTags) {
+          const tagTokens = rawTags
+            .split(",")
+            .map(t => sanitizeToken(t, true).replace(/_/g, "-"))
+            .filter(Boolean);
+          if (tagTokens.length) parts.push(tagTokens.join("_"));
+        }
+
+        if (state.tagRejInName && item.status === "REJ") {
+          parts.push("REJ");
+        }
+
+        const base = parts.join("_");
+        const ext = item.ext ? `.${item.ext.toLowerCase()}` : "";
+        const key = `${base}${ext}`.toLowerCase();
+
+        const count = seen.get(key) || 0;
+        seen.set(key, count + 1);
+        item.newName = count > 0 ? `${base}_${pad2(count)}${ext}` : `${base}${ext}`;
+      }
+
+      updateRenameButtonState();
+    }
+
+    function getTickedRenameTargets() {
+      return state.items.filter(i => i.renameTicked && i.originalName !== i.newName);
+    }
+
+    function updateRenameButtonState() {
+      const tickedCount = state.items.filter(i => i.renameTicked).length;
+      el.applyRenamesBtn.textContent = `Rename (${tickedCount})`;
+      el.applyRenamesBtn.disabled = tickedCount === 0;
+    }
+
+    // =========================================================================
+    // Audio Specs Inspector (WAV Header + HTMLAudio Fallback)
+    // =========================================================================
+    async function inspectAudioSpecs(file) {
+      const specs = { durationSec: null, sampleRate: null, channels: null };
+      try {
+        const headBuf = await file.slice(0, 64).arrayBuffer();
+        const view = new DataView(headBuf);
+        if (headBuf.byteLength >= 44) {
+          const riff = String.fromCharCode(view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3));
+          const wave = String.fromCharCode(view.getUint8(8), view.getUint8(9), view.getUint8(10), view.getUint8(11));
+          if (riff === "RIFF" && wave === "WAVE") {
+            const channels = view.getUint16(22, true);
+            const sampleRate = view.getUint32(24, true);
+            const byteRate = view.getUint32(28, true);
+            if (sampleRate > 0 && channels > 0 && byteRate > 0) {
+              specs.sampleRate = sampleRate;
+              specs.channels = channels;
+              specs.durationSec = Math.max(0, (file.size - 44) / byteRate);
+              return specs;
+            }
+          }
+        }
+      } catch {}
+
+      return new Promise((resolve) => {
+        const url = URL.createObjectURL(file);
+        const audio = document.createElement("audio");
+        audio.preload = "metadata";
+        const done = (dur) => {
+          audio.removeAttribute("src");
+          audio.load();
+          URL.revokeObjectURL(url);
+          specs.durationSec = dur;
+          resolve(specs);
+        };
+        const timer = setTimeout(() => done(null), 6000);
+        audio.onloadedmetadata = () => {
+          clearTimeout(timer);
+          done(Number.isFinite(audio.duration) ? audio.duration : null);
+        };
+        audio.onerror = () => {
+          clearTimeout(timer);
+          done(null);
+        };
+        audio.src = url;
+      });
+    }
+
+    // =========================================================================
+    // Interactive Canvas Waveform Decoder & Renderer
+    // =========================================================================
+    let decodeAbortController = null;
+
+    async function decodeWaveformForItem(item) {
+      if (decodeAbortController) {
+        decodeAbortController.abort();
+      }
+      const controller = new AbortController();
+      decodeAbortController = controller;
+
+      state.peaks = null;
+      state.isDecoding = true;
+      el.waveDecodeBadge.classList.remove("hidden");
+      drawWaveform();
+
+      try {
+        const MAX_DECODE_BYTES = 60 * 1024 * 1024;
+        const sliceBlob = item.file.size > MAX_DECODE_BYTES ? item.file.slice(0, MAX_DECODE_BYTES) : item.file;
+        const arrayBuf = await sliceBlob.arrayBuffer();
+        if (controller.signal.aborted) return;
+
+        const ctx = getAudioContext();
+        if (!ctx) throw new Error("No Web Audio");
+
+        const audioBuf = await ctx.decodeAudioData(arrayBuf);
+        if (controller.signal.aborted) return;
+
+        item.sampleRate = audioBuf.sampleRate;
+        item.channels = audioBuf.numberOfChannels;
+        if (item.file.size <= MAX_DECODE_BYTES && Number.isFinite(audioBuf.duration)) {
+          item.durationSec = audioBuf.duration;
+          recomputeAllFilenames();
+          renderTable();
+        }
+        updateStatusBar();
+
+        const buckets = 900;
+        const peaks = new Float32Array(buckets);
+        const totalSamples = audioBuf.length;
+        const blockSize = Math.max(1, Math.floor(totalSamples / buckets));
+        const numCh = audioBuf.numberOfChannels;
+
+        for (let ch = 0; ch < numCh; ch++) {
+          const data = audioBuf.getChannelData(ch);
+          for (let b = 0; b < buckets; b++) {
+            const start = b * blockSize;
+            const end = Math.min(totalSamples, start + blockSize);
+            let maxVal = 0;
+            const step = Math.max(1, Math.floor((end - start) / 64));
+            for (let i = start; i < end; i += step) {
+              const abs = Math.abs(data[i]);
+              if (abs > maxVal) maxVal = abs;
+            }
+            if (maxVal > peaks[b]) peaks[b] = maxVal;
+          }
+        }
+
+        let globalMax = 0;
+        for (let i = 0; i < buckets; i++) {
+          if (peaks[i] > globalMax) globalMax = peaks[i];
+        }
+        if (globalMax > 0.001) {
+          const scale = 0.92 / globalMax;
+          for (let i = 0; i < buckets; i++) {
+            peaks[i] = Math.min(1, peaks[i] * scale);
+          }
+        }
+
+        state.peaks = peaks;
+      } catch {
+        if (!controller.signal.aborted) {
+          state.peaks = null;
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          state.isDecoding = false;
+          el.waveDecodeBadge.classList.add("hidden");
+          drawWaveform();
+        }
+      }
+    }
+
+    function resizeWaveformCanvas() {
+      const rect = el.waveformContainer.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      el.waveformCanvas.width = Math.max(1, Math.floor(rect.width * dpr));
+      el.waveformCanvas.height = Math.max(1, Math.floor(rect.height * dpr));
+      drawWaveform();
+    }
+
+    function drawWaveform() {
+      const canvas = el.waveformCanvas;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+
+      const dpr = window.devicePixelRatio || 1;
+      const w = canvas.width / dpr;
+      const h = canvas.height / dpr;
+
+      ctx.save();
+      ctx.scale(dpr, dpr);
+
+      ctx.fillStyle = "#111317";
+      ctx.fillRect(0, 0, w, h);
+
+      const midY = Math.round(h / 2) + 0.5;
+      ctx.strokeStyle = "#1e222b";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, midY);
+      ctx.lineTo(w, midY);
+      ctx.stroke();
+
+      const dur = el.audioPlayer.duration || 0;
+      const cur = el.audioPlayer.currentTime || 0;
+      const progress = dur > 0 ? Math.max(0, Math.min(1, cur / dur)) : 0;
+
+      if (state.peaks && state.peaks.length > 0) {
+        const peaks = state.peaks;
+        const barWidth = 2;
+        const gap = 1;
+        const step = barWidth + gap;
+        const numBars = Math.max(1, Math.floor(w / step));
+        const maxAmp = (h * 0.44);
+
+        for (let i = 0; i < numBars; i++) {
+          const ratio = i / numBars;
+          const peakIdx = Math.min(peaks.length - 1, Math.floor(ratio * peaks.length));
+          const amp = Math.max(1.5, peaks[peakIdx] * maxAmp);
+          const x = i * step;
+
+          ctx.fillStyle = ratio <= progress ? "#38bdf8" : "#3b4252";
+          ctx.fillRect(x, midY - amp, barWidth, amp * 2);
+        }
+      } else if (state.selectedId) {
+        ctx.fillStyle = "#1e232d";
+        ctx.fillRect(0, midY - 2, w, 4);
+        ctx.fillStyle = "#38bdf8";
+        ctx.fillRect(0, midY - 2, w * progress, 4);
+      }
+
+      if (state.selectedId && dur > 0) {
+        const playX = Math.round(progress * w) + 0.5;
+        ctx.strokeStyle = "#f59e0b";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(playX, 0);
+        ctx.lineTo(playX, h);
+        ctx.stroke();
+      }
+
+      if (state.selectedId && state.hoverRatio !== null) {
+        const hoverX = Math.round(state.hoverRatio * w) + 0.5;
+        ctx.strokeStyle = "rgba(226, 232, 240, 0.45)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(hoverX, 0);
+        ctx.lineTo(hoverX, h);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // Folder Loading & Ingest
+    // =========================================================================
+    async function triggerOpenFolder() {
+      if (typeof window.showDirectoryPicker === "function") {
+        try {
+          const dirHandle = await window.showDirectoryPicker({ mode: "readwrite" });
+          const rawList = [];
+          for await (const [name, handle] of dirHandle.entries()) {
+            if (handle.kind !== "file" || name.startsWith(".")) continue;
+            const ext = name.includes(".") ? name.split(".").pop().toLowerCase() : "";
+            if (!AUDIO_EXTS.has(ext)) continue;
+            const file = await handle.getFile();
+            rawList.push({ handle, file, ext });
+          }
+          await loadAudioEntries(rawList, dirHandle.name, dirHandle, true);
+          return;
+        } catch (err) {
+          if (err && err.name === "AbortError") return;
+        }
+      }
+      el.fallbackFolderInput.click();
+    }
+
+    async function handleFallbackFolderInput(e) {
+      const files = Array.from(e.target.files || []);
+      if (!files.length) return;
+      let folderName = "Audio_Folder";
+      const rawList = [];
+
+      for (const file of files) {
+        if (file.name.startsWith(".")) continue;
+        const parts = (file.webkitRelativePath || file.name).split("/").filter(Boolean);
+        if (parts.length > 0 && folderName === "Audio_Folder") folderName = parts[0];
+        if (parts.length > 2) continue;
+        const ext = file.name.includes(".") ? file.name.split(".").pop().toLowerCase() : "";
+        if (!AUDIO_EXTS.has(ext)) continue;
+        rawList.push({ handle: null, file, ext });
+      }
+
+      await loadAudioEntries(rawList, folderName, null, false);
+      e.target.value = "";
+    }
+
+    async function loadAudioEntries(entries, folderName, dirHandle, canDirectRename) {
+      stopPlayback();
+      state.folderName = folderName;
+      state.dirHandle = dirHandle;
+      state.canDirectRename = canDirectRename;
+      state.peaks = null;
+
+      entries.sort((a, b) => a.file.lastModified - b.file.lastModified);
+
+      state.items = entries.map((entry, idx) => ({
+        id: `row_${idx}_${entry.file.name}`,
+        originalName: entry.file.name,
+        ext: entry.ext,
+        file: entry.file,
+        handle: entry.handle,
+        lastModifiedMs: entry.file.lastModified,
+        durationSec: null,
+        sampleRate: null,
+        channels: null,
+        calcStartDate: new Date(entry.file.lastModified),
+        device: state.defaultDevice,
+        subject: "",
+        tags: "",
+        status: "NONE", // NONE | KEEP | REJ
+        renameTicked: true,
+        newName: entry.file.name
+      }));
+
+      state.selectedId = state.items.length ? state.items[0].id : null;
+      el.exportBtn.disabled = state.items.length === 0;
+
+      recomputeAllFilenames();
+      renderWorkspace();
+      updateStatusBar();
+
+      for (const item of state.items) {
+        const specs = await inspectAudioSpecs(item.file);
+        item.durationSec = specs.durationSec;
+        if (specs.sampleRate) item.sampleRate = specs.sampleRate;
+        if (specs.channels) item.channels = specs.channels;
+      }
+
+      recomputeAllFilenames();
+      renderTable();
+      updateStatusBar();
+
+      if (state.selectedId) {
+        selectItem(state.selectedId, false);
+      }
+    }
+
+    // =========================================================================
+    // Playback & Navigation
+    // =========================================================================
+    function selectItem(id, shouldAutoPlay = state.autoPlayOnSelect) {
+      const item = state.items.find(i => i.id === id);
+      if (!item) return;
+
+      const isSame = state.selectedId === id && Boolean(el.audioPlayer.src);
+      state.selectedId = id;
+      highlightSelectedRow();
+      updateStatusBar();
+
+      if (isSame) {
+        if (shouldAutoPlay) togglePlayPause();
+        return;
+      }
+
+      if (state.currentBlobUrl) {
+        URL.revokeObjectURL(state.currentBlobUrl);
+      }
+      state.currentBlobUrl = URL.createObjectURL(item.file);
+      el.audioPlayer.src = state.currentBlobUrl;
+      el.waveTrackLabel.textContent = item.originalName;
+      el.timeElapsed.textContent = "00:00.00";
+      el.timeTotal.textContent = formatTimecode(item.durationSec || 0);
+
+      decodeWaveformForItem(item);
+
+      if (shouldAutoPlay) {
+        el.audioPlayer.play().catch(() => {});
+      } else {
+        state.isPlaying = false;
+        updatePlayIcons();
+      }
+    }
+
+    function togglePlayPause() {
+      if (!state.items.length) return;
+      if (!state.selectedId) {
+        selectItem(state.items[0].id, true);
+        return;
+      }
+      if (!el.audioPlayer.src) {
+        selectItem(state.selectedId, true);
+        return;
+      }
+      if (el.audioPlayer.paused) {
+        el.audioPlayer.play().catch(() => {});
+      } else {
+        el.audioPlayer.pause();
+      }
+    }
+
+    function stopPlayback() {
+      el.audioPlayer.pause();
+      el.audioPlayer.currentTime = 0;
+      state.isPlaying = false;
+      updatePlayIcons();
+      el.timeElapsed.textContent = "00:00.00";
+      drawWaveform();
+    }
+
+    function stepSelection(delta) {
+      if (!state.items.length) return;
+      const idx = state.items.findIndex(i => i.id === state.selectedId);
+      const nextIdx = idx === -1 ? 0 : Math.max(0, Math.min(state.items.length - 1, idx + delta));
+      const nextItem = state.items[nextIdx];
+      selectItem(nextItem.id, state.autoPlayOnSelect);
+
+      const tr = el.fileTbody.querySelector(`tr[data-id="${nextItem.id}"]`);
+      if (tr) tr.scrollIntoView({ block: "nearest" });
+    }
+
+    function seekRelative(deltaSec) {
+      const dur = el.audioPlayer.duration || 0;
+      if (dur <= 0) return;
+      el.audioPlayer.currentTime = Math.max(0, Math.min(dur, el.audioPlayer.currentTime + deltaSec));
+      drawWaveform();
+    }
+
+    function updatePlayIcons() {
+      if (state.isPlaying) {
+        el.playIcon.classList.add("hidden");
+        el.pauseIcon.classList.remove("hidden");
+      } else {
+        el.playIcon.classList.remove("hidden");
+        el.pauseIcon.classList.add("hidden");
+      }
+    }
+
+    // =========================================================================
+    // Rendering Table & Status Bar
+    // =========================================================================
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function renderWorkspace() {
+      if (!state.items.length) {
+        el.emptyDropzone.classList.remove("hidden");
+        el.fileTable.classList.add("hidden");
+        return;
+      }
+      el.emptyDropzone.classList.add("hidden");
+      el.fileTable.classList.remove("hidden");
+      renderTable();
+    }
+
+    function renderStatusBadgeHtml(status) {
+      if (status === "KEEP") {
+        return `<span class="inline-block px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 font-mono text-[10px] font-semibold">KEEP</span>`;
+      }
+      if (status === "REJ") {
+        return `<span class="inline-block px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-500/40 text-rose-400 font-mono text-[10px] font-semibold">REJ</span>`;
+      }
+      return `<span class="inline-block px-1.5 py-0.5 text-slate-500 font-mono text-[10px]">NONE</span>`;
+    }
+
+    function renderTable() {
+      const tbody = el.fileTbody;
+      tbody.innerHTML = "";
+
+      for (const item of state.items) {
+        const isSelected = item.id === state.selectedId;
+        const tr = document.createElement("tr");
+        tr.dataset.id = item.id;
+        tr.className = `transition cursor-pointer ${
+          isSelected
+            ? "bg-studio-accent/10"
+            : item.status === "REJ"
+              ? "opacity-60 hover:opacity-90 hover:bg-studio-row/50"
+              : "hover:bg-studio-row/70"
+        }`;
+
+        const changed = item.originalName !== item.newName;
+        const willRename = item.renameTicked && changed;
+
+        tr.innerHTML = `
+          <td data-col="tick" class="py-1 px-2 text-center border-r border-studio-border/50 select-none">
+            <input type="checkbox" ${item.renameTicked ? "checked" : ""} aria-label="Rename ${escapeHtml(item.originalName)}" class="rounded-sm bg-studio-bg border-studio-border text-emerald-500 focus:ring-0 w-3.5 h-3.5 cursor-pointer" />
+          </td>
+          <td data-col="status" class="py-1 px-2 text-center border-r border-studio-border/50 select-none">
+            ${renderStatusBadgeHtml(item.status)}
+          </td>
+          <td class="py-1 px-2.5 font-mono text-slate-300 border-r border-studio-border/50 max-w-[200px] truncate" title="${escapeHtml(item.originalName)}">
+            ${escapeHtml(item.originalName)}
+          </td>
+          <td class="py-1 px-2.5 font-mono border-r border-studio-border/50 whitespace-nowrap ${willRename ? "text-emerald-400" : item.renameTicked ? "text-slate-400" : "text-slate-600 line-through"}">
+            <span class="new-name-text">${escapeHtml(item.newName)}</span>
+          </td>
+          <td class="py-1 px-2 font-mono text-slate-400 text-right border-r border-studio-border/50 whitespace-nowrap">
+            ${formatDurationShort(item.durationSec)}
+          </td>
+          <td class="py-1 px-2.5 font-mono text-slate-400 border-r border-studio-border/50 whitespace-nowrap">
+            ${formatDisplayDateTime(new Date(item.lastModifiedMs))}
+          </td>
+          <td class="py-1 px-2.5 font-mono text-studio-accent border-r border-studio-border/50 whitespace-nowrap">
+            ${formatDisplayDateTime(item.calcStartDate)}
+          </td>
+          <td class="py-0.5 px-1.5 border-r border-studio-border/50">
+            <input type="text" data-field="subject" value="${escapeHtml(item.subject)}" placeholder="subject" class="w-full bg-transparent focus:bg-studio-bg border border-transparent focus:border-studio-accent rounded px-1.5 py-0.5 font-mono text-xs text-white focus:outline-none" />
+          </td>
+          <td class="py-0.5 px-1.5">
+            <input type="text" data-field="tags" value="${escapeHtml(item.tags)}" placeholder="tag1, tag2" class="w-full bg-transparent focus:bg-studio-bg border border-transparent focus:border-studio-accent rounded px-1.5 py-0.5 font-mono text-xs text-slate-300 focus:outline-none" />
+          </td>
+        `;
+
+        // Click row to select & audition
+        tr.addEventListener("click", (e) => {
+          if (e.target.closest("input") || e.target.closest('[data-col="status"]') || e.target.closest('[data-col="tick"]')) return;
+          selectItem(item.id, state.autoPlayOnSelect);
+        });
+
+        // Per-row Rename? checkbox
+        const tickInput = tr.querySelector('[data-col="tick"] input[type="checkbox"]');
+        tickInput.addEventListener("click", (e) => e.stopPropagation());
+        tickInput.addEventListener("change", (e) => {
+          item.renameTicked = e.target.checked;
+          updateRenameButtonState();
+          updateStatusBar();
+          renderTable();
+        });
+
+        // Click status badge to cycle NONE -> KEEP -> REJ
+        tr.querySelector('[data-col="status"]').addEventListener("click", (e) => {
+          e.stopPropagation();
+          const order = ["NONE", "KEEP", "REJ"];
+          item.status = order[(order.indexOf(item.status) + 1) % order.length];
+          recomputeAllFilenames();
+          renderTable();
+          updateStatusBar();
+        });
+
+        // Inline Subject & Extra Tags inputs
+        tr.querySelectorAll("input[data-field]").forEach((inp) => {
+          inp.addEventListener("focus", () => {
+            if (state.selectedId !== item.id) {
+              state.selectedId = item.id;
+              highlightSelectedRow();
+              updateStatusBar();
+            }
+          });
+
+          inp.addEventListener("input", (e) => {
+            const field = e.target.getAttribute("data-field");
+            item[field] = e.target.value;
+            recomputeAllFilenames();
+            el.fileTbody.querySelectorAll("tr").forEach((row) => {
+              const rowObj = state.items.find(x => x.id === row.dataset.id);
+              const span = row.querySelector(".new-name-text");
+              if (rowObj && span) span.textContent = rowObj.newName;
+            });
+          });
+
+          inp.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              inp.blur();
+            } else if (e.key === "Tab" && !e.shiftKey && inp.getAttribute("data-field") === "subject") {
+              e.preventDefault();
+              const tagsInp = tr.querySelector('input[data-field="tags"]');
+              if (tagsInp) {
+                tagsInp.focus();
+                tagsInp.select();
+              }
+            }
+          });
+        });
+
+        tbody.appendChild(tr);
+      }
+    }
+
+    function highlightSelectedRow() {
+      el.fileTbody.querySelectorAll("tr").forEach((tr) => {
+        const isSel = tr.dataset.id === state.selectedId;
+        tr.classList.toggle("bg-studio-accent/10", isSel);
+      });
+    }
+
+    function updateStatusBar() {
+      el.statusFolder.textContent = state.folderName || "No folder";
+
+      const totalSec = state.items.reduce((acc, i) => acc + (Number.isFinite(i.durationSec) ? i.durationSec : 0), 0);
+      const tickedCnt = state.items.filter(i => i.renameTicked).length;
+      const keepCnt = state.items.filter(i => i.status === "KEEP").length;
+      const rejCnt = state.items.filter(i => i.status === "REJ").length;
+
+      let countText = `${state.items.length} file${state.items.length === 1 ? "" : "s"} (${formatDurationShort(totalSec)}) · ${tickedCnt} ticked`;
+      if (keepCnt || rejCnt) {
+        countText += ` · ${keepCnt} keep / ${rejCnt} rej`;
+      }
+      el.statusCounts.textContent = countText;
+
+      const sel = state.items.find(i => i.id === state.selectedId);
+      if (!sel) {
+        el.statusAudioInfo.textContent = "—";
+      } else {
+        const parts = [];
+        if (sel.sampleRate) parts.push(`${(sel.sampleRate / 1000).toFixed(1).replace(/\.0$/, "")} kHz`);
+        if (sel.channels) parts.push(sel.channels === 1 ? "Mono" : sel.channels === 2 ? "Stereo" : `${sel.channels}ch`);
+        parts.push(formatBytes(sel.file.size));
+        el.statusAudioInfo.textContent = parts.join(" · ");
+      }
+    }
+
+    // =========================================================================
+    // Batch Checkbox Helpers, Renaming & Exports
+    // =========================================================================
+    function applyBatchTick(predicate) {
+      if (!state.items.length) return;
+      state.items.forEach(item => {
+        item.renameTicked = predicate(item);
+      });
+      updateRenameButtonState();
+      updateStatusBar();
+      renderTable();
+    }
+
+    function handleApplyRenames() {
+      const tickedItems = state.items.filter(i => i.renameTicked);
+      if (!tickedItems.length) {
+        showToast("Tick at least one file in Rename? to rename.");
+        return;
+      }
+      const targets = getTickedRenameTargets();
+      if (!targets.length) {
+        showToast("Ticked files already match their preview names.");
+        return;
+      }
+
+      if (!state.canDirectRename) {
+        openModal(
+          "Export Ticked Rename Batch",
+          `<p>Direct disk renaming requires File System Access write permission. Export a rename batch for the <strong>${targets.length}</strong> ticked file${targets.length === 1 ? "" : "s"}:</p>
+           <p class="font-mono text-[11px] text-slate-400">Bulk Rename Utility: Actions → Import Rename-Pairs</p>`,
+          [
+            { label: "Download BRU Pairs (.txt)", primary: true, onClick: () => { closeModal(); exportBruPairs(); } },
+            { label: "PowerShell (.ps1)", onClick: () => { closeModal(); exportPowerShell(); } },
+            { label: "Close", onClick: closeModal }
+          ]
+        );
+        return;
+      }
+
+      const preview = targets
+        .slice(0, 5)
+        .map(t => `<div class="font-mono text-[11px] truncate"><span class="text-slate-400">${escapeHtml(t.originalName)}</span> → <span class="text-emerald-400">${escapeHtml(t.newName)}</span></div>`)
+        .join("");
+      const extra = targets.length > 5 ? `<div class="text-[11px] text-slate-500">+ ${targets.length - 5} more ticked file(s)</div>` : "";
+
+      openModal(
+        `Rename ${targets.length} Ticked File${targets.length === 1 ? "" : "s"}`,
+        `<p>Rename <strong>${targets.length}</strong> ticked file${targets.length === 1 ? "" : "s"} in <code class="font-mono text-studio-accent">${escapeHtml(state.folderName)}</code>? Unticked files will be skipped.</p>
+         <div class="bg-studio-bg border border-studio-border rounded p-2.5 space-y-1 my-1">${preview}${extra}</div>`,
+        [
+          { label: "Cancel", onClick: closeModal },
+          {
+            label: `Rename (${targets.length})`,
+            primary: true,
+            onClick: async () => {
+              closeModal();
+              await executeDiskRenames(targets);
+            }
+          }
+        ]
+      );
+    }
+
+    async function executeDiskRenames(targets) {
+      stopPlayback();
+      let ok = 0;
+      let errCount = 0;
+
+      for (const item of targets) {
+        if (!item.handle) {
+          errCount++;
+          continue;
+        }
+        try {
+          if (typeof item.handle.move === "function") {
+            await item.handle.move(item.newName);
+          } else {
+            const newHandle = await state.dirHandle.getFileHandle(item.newName, { create: true });
+            const w = await newHandle.createWritable();
+            await w.write(item.file);
+            await w.close();
+            await state.dirHandle.removeEntry(item.originalName);
+            item.handle = newHandle;
+          }
+          item.file = await item.handle.getFile();
+          item.originalName = item.newName;
+          item.renameTicked = false;
+          ok++;
+        } catch {
+          errCount++;
+        }
+      }
+
+      recomputeAllFilenames();
+      renderTable();
+      updateStatusBar();
+      if (state.selectedId) {
+        const cur = state.items.find(i => i.id === state.selectedId);
+        if (cur) el.waveTrackLabel.textContent = cur.originalName;
+      }
+      showToast(errCount === 0 ? `Renamed ${ok} ticked file(s).` : `Renamed ${ok}, failed ${errCount}.`);
+    }
+
+    function downloadFile(filename, text, mime = "text/plain;charset=utf-8") {
+      const blob = new Blob([text], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function exportBruPairs() {
+      const targets = getTickedRenameTargets();
+      if (!targets.length) return showToast("No ticked files to export.");
+      downloadFile("tapetriage_bru_pairs.txt", targets.map(t => `${t.originalName}|${t.newName}`).join("\r\n"));
+      showToast(`Exported ${targets.length} ticked BRU pairs.`);
+    }
+
+    function exportPowerShell() {
+      const targets = getTickedRenameTargets();
+      if (!targets.length) return showToast("No ticked files to export.");
+      const lines = ["# TapeTriage PowerShell Rename Script (Ticked Files)", "$ErrorActionPreference = 'Stop'"];
+      for (const t of targets) {
+        const o = t.originalName.replace(/'/g, "''");
+        const n = t.newName.replace(/'/g, "''");
+        lines.push(`if (Test-Path -LiteralPath '${o}') { Rename-Item -LiteralPath '${o}' -NewName '${n}' }`);
+      }
+      downloadFile("tapetriage_rename.ps1", lines.join("\r\n"));
+      showToast(`Exported PowerShell script (${targets.length} files).`);
+    }
+
+    function exportShell() {
+      const targets = getTickedRenameTargets();
+      if (!targets.length) return showToast("No ticked files to export.");
+      const lines = ["#!/usr/bin/env bash", "set -e"];
+      for (const t of targets) {
+        const o = t.originalName.replace(/'/g, "'\\''");
+        const n = t.newName.replace(/'/g, "'\\''");
+        lines.push(`[ -e '${o}' ] && mv -n '${o}' '${n}'`);
+      }
+      downloadFile("tapetriage_rename.sh", lines.join("\n"));
+      showToast(`Exported shell script (${targets.length} files).`);
+    }
+
+    function exportCsv() {
+      if (!state.items.length) return;
+      const headers = ["RenameTicked", "Status", "CurrentName", "NewName", "Duration", "Modified", "CalcStart", "Device", "Subject", "ExtraTags"];
+      const rows = state.items.map(i => [
+        i.renameTicked ? "YES" : "NO",
+        i.status,
+        i.originalName,
+        i.newName,
+        formatDurationShort(i.durationSec),
+        formatDisplayDateTime(new Date(i.lastModifiedMs)),
+        formatDisplayDateTime(i.calcStartDate),
+        i.device,
+        i.subject || "",
+        i.tags || ""
+      ].map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(","));
+      downloadFile(`LOG_${formatFilenameStamp(new Date())}_triage.csv`, [headers.join(","), ...rows].join("\n"), "text/csv;charset=utf-8");
+      showToast("Exported CSV triage table.");
+    }
+
+    function exportMarkdownLog() {
+      if (!state.items.length) return;
+      const lines = [
+        `# Triage Log — ${state.folderName}`,
+        ``,
+        `| Rename? | Status | New Name | Current Name | Duration | Modified | Calc Start | Subject | Extra Tags |`,
+        `| :---: | :---: | :--- | :--- | :--- | :--- | :--- | :--- | :--- |`
+      ];
+      for (const i of state.items) {
+        lines.push(`| ${i.renameTicked ? "✓" : " "} | ${i.status} | \`${i.newName}\` | \`${i.originalName}\` | ${formatDurationShort(i.durationSec)} | ${formatDisplayDateTime(new Date(i.lastModifiedMs))} | ${formatDisplayDateTime(i.calcStartDate)} | ${i.subject || "—"} | ${i.tags || "—"} |`);
+      }
+      downloadFile(`LOG_${formatFilenameStamp(new Date())}_triage.md`, lines.join("\n"));
+      showToast("Exported Markdown triage log.");
+    }
+
+    // =========================================================================
+    // Modal & Toast
+    // =========================================================================
+    function openModal(title, html, buttons) {
+      el.modalTitle.textContent = title;
+      el.modalContent.innerHTML = html;
+      el.modalButtons.innerHTML = "";
+      buttons.forEach((b) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = b.label;
+        btn.className = b.primary
+          ? "px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium"
+          : "px-3 py-1 rounded bg-studio-row hover:bg-[#252a35] border border-studio-border text-slate-300 text-xs";
+        btn.addEventListener("click", b.onClick);
+        el.modalButtons.appendChild(btn);
+      });
+      el.modalOverlay.classList.remove("hidden");
+    }
+
+    function closeModal() {
+      el.modalOverlay.classList.add("hidden");
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      el.toastMsg.textContent = msg;
+      el.toastMsg.classList.remove("hidden");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.toastMsg.classList.add("hidden"), 3000);
+    }
+
+    // =========================================================================
+    // Event Wiring
+    // =========================================================================
+    window.addEventListener("resize", resizeWaveformCanvas);
+
+    function scrubToClientX(clientX) {
+      const dur = el.audioPlayer.duration || 0;
+      if (!state.selectedId || dur <= 0) return;
+      const rect = el.waveformContainer.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+      el.audioPlayer.currentTime = ratio * dur;
+      drawWaveform();
+    }
+
+    el.waveformContainer.addEventListener("mousedown", (e) => {
+      if (!state.selectedId) return;
+      state.isScrubbing = true;
+      scrubToClientX(e.clientX);
+    });
+
+    window.addEventListener("mousemove", (e) => {
+      if (state.isScrubbing) scrubToClientX(e.clientX);
+    });
+
+    window.addEventListener("mouseup", () => {
+      state.isScrubbing = false;
+    });
+
+    el.waveformContainer.addEventListener("mousemove", (e) => {
+      if (!state.selectedId) return;
+      const rect = el.waveformContainer.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      state.hoverRatio = ratio;
+
+      const dur = el.audioPlayer.duration || 0;
+      if (dur > 0) {
+        el.waveHoverTooltip.textContent = formatTimecode(ratio * dur);
+        el.waveHoverTooltip.classList.remove("hidden");
+        const leftPx = Math.min(rect.width - 64, Math.max(6, (e.clientX - rect.left) + 8));
+        el.waveHoverTooltip.style.left = `${leftPx}px`;
+      }
+      drawWaveform();
+    });
+
+    el.waveformContainer.addEventListener("mouseleave", () => {
+      state.hoverRatio = null;
+      el.waveHoverTooltip.classList.add("hidden");
+      drawWaveform();
+    });
+
+    el.waveformContainer.addEventListener("touchstart", (e) => {
+      if (e.touches.length) scrubToClientX(e.touches[0].clientX);
+    }, { passive: true });
+    el.waveformContainer.addEventListener("touchmove", (e) => {
+      if (e.touches.length) scrubToClientX(e.touches[0].clientX);
+    }, { passive: true });
+
+    // Transport & Volume
+    el.playPauseBtn.addEventListener("click", togglePlayPause);
+    el.stopBtn.addEventListener("click", stopPlayback);
+    el.prevBtn.addEventListener("click", () => stepSelection(-1));
+    el.nextBtn.addEventListener("click", () => stepSelection(1));
+
+    el.volumeSlider.addEventListener("input", (e) => {
+      el.audioPlayer.volume = Number(e.target.value);
+    });
+
+    el.autoPlayChk.addEventListener("change", (e) => {
+      state.autoPlayOnSelect = e.target.checked;
+    });
+
+    el.audioPlayer.addEventListener("play", () => {
+      state.isPlaying = true;
+      updatePlayIcons();
+    });
+    el.audioPlayer.addEventListener("pause", () => {
+      state.isPlaying = false;
+      updatePlayIcons();
+    });
+    el.audioPlayer.addEventListener("ended", () => {
+      state.isPlaying = false;
+      updatePlayIcons();
+      drawWaveform();
+    });
+    el.audioPlayer.addEventListener("timeupdate", () => {
+      const cur = el.audioPlayer.currentTime || 0;
+      const dur = el.audioPlayer.duration || 0;
+      el.timeElapsed.textContent = formatTimecode(cur);
+      if (dur > 0) el.timeTotal.textContent = formatTimecode(dur);
+      drawWaveform();
+    });
+
+    // Folder & Rule Controls
+    el.openFolderBtn.addEventListener("click", triggerOpenFolder);
+    el.dropzoneOpenBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      triggerOpenFolder();
+    });
+    el.dropTargetBox.addEventListener("click", triggerOpenFolder);
+    el.fallbackFolderInput.addEventListener("change", handleFallbackFolderInput);
+
+    el.defaultDeviceInput.addEventListener("input", (e) => {
+      state.defaultDevice = e.target.value.trim();
+    });
+    el.applyDeviceBtn.addEventListener("click", () => {
+      const dev = el.defaultDeviceInput.value.trim();
+      state.defaultDevice = dev;
+      state.items.forEach(i => { i.device = dev; });
+      recomputeAllFilenames();
+      renderTable();
+      showToast(`Set device to "${dev}" for all rows.`);
+    });
+
+    el.timeModeSelect.addEventListener("change", (e) => {
+      state.timeMode = e.target.value;
+      recomputeAllFilenames();
+      renderTable();
+    });
+
+    el.offsetMinInput.addEventListener("input", (e) => {
+      state.offsetMin = Number(e.target.value) || 0;
+      recomputeAllFilenames();
+      renderTable();
+    });
+
+    el.includeDurChk.addEventListener("change", (e) => {
+      state.includeDuration = e.target.checked;
+      recomputeAllFilenames();
+      renderTable();
+    });
+
+    el.tagRejChk.addEventListener("change", (e) => {
+      state.tagRejInName = e.target.checked;
+      recomputeAllFilenames();
+      renderTable();
+    });
+
+    // Batch Selection Controls
+    el.tickAllBtn.addEventListener("click", () => applyBatchTick(() => true));
+    el.untickAllBtn.addEventListener("click", () => applyBatchTick(() => false));
+    el.tickKeepBtn.addEventListener("click", () => applyBatchTick(item => item.status === "KEEP"));
+    el.untickRejBtn.addEventListener("click", () => applyBatchTick(item => item.status === "REJ" ? false : item.renameTicked));
+
+    // Rename & Exports
+    el.applyRenamesBtn.addEventListener("click", handleApplyRenames);
+
+    el.exportBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      el.exportMenu.classList.toggle("hidden");
+    });
+    document.addEventListener("click", () => el.exportMenu.classList.add("hidden"));
+    el.expBruBtn.addEventListener("click", exportBruPairs);
+    el.expPs1Btn.addEventListener("click", exportPowerShell);
+    el.expShBtn.addEventListener("click", exportShell);
+    el.expCsvBtn.addEventListener("click", exportCsv);
+    el.expMdBtn.addEventListener("click", exportMarkdownLog);
+
+    el.modalCloseX.addEventListener("click", closeModal);
+    el.modalOverlay.addEventListener("click", (e) => {
+      if (e.target === el.modalOverlay) closeModal();
+    });
+
+    // =========================================================================
+    // Resonic-Style Keyboard Navigation
+    // =========================================================================
+    document.addEventListener("keydown", (e) => {
+      const tag = document.activeElement ? document.activeElement.tagName.toLowerCase() : "";
+      const isEditing = tag === "input" || tag === "select" || tag === "textarea";
+
+      if (e.key === "Escape") {
+        if (!el.modalOverlay.classList.contains("hidden")) closeModal();
+        else if (isEditing) document.activeElement.blur();
+        return;
+      }
+
+      if (isEditing || !state.items.length) return;
+
+      if (e.code === "Space") {
+        e.preventDefault();
+        togglePlayPause();
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        stepSelection(1);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        stepSelection(-1);
+      } else if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        seekRelative(-5);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        seekRelative(5);
+      } else if (e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        const item = state.items.find(i => i.id === state.selectedId);
+        if (item) {
+          item.status = item.status === "KEEP" ? "NONE" : "KEEP";
+          recomputeAllFilenames();
+          renderTable();
+          updateStatusBar();
+        }
+      } else if (e.key.toLowerCase() === "x") {
+        e.preventDefault();
+        const item = state.items.find(i => i.id === state.selectedId);
+        if (item) {
+          item.status = item.status === "REJ" ? "NONE" : "REJ";
+          recomputeAllFilenames();
+          renderTable();
+          updateStatusBar();
+        }
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        if (state.selectedId) {
+          const inp = el.fileTbody.querySelector(`tr[data-id="${state.selectedId}"] input[data-field="subject"]`);
+          if (inp) {
+            inp.focus();
+            inp.select();
+          }
+        }
+      }
+    });
+
+    window.addEventListener("load", () => {
+      resizeWaveformCanvas();
+    });
+  </script>
+</body>
+</html>
