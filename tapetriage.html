@@ -806,10 +806,24 @@
 
     async function loadAudioEntries(entries, folderName, dirHandle, canDirectRename) {
       stopPlayback();
+
+      // Clear old audio src & abort any previous waveform decode
+      el.audioPlayer.removeAttribute("src");
+      el.audioPlayer.load();
+      if (state.currentBlobUrl) {
+        URL.revokeObjectURL(state.currentBlobUrl);
+        state.currentBlobUrl = null;
+      }
+      if (decodeAbortController) {
+        decodeAbortController.abort();
+        decodeAbortController = null;
+      }
+
       state.folderName = folderName;
       state.dirHandle = dirHandle;
       state.canDirectRename = canDirectRename;
       state.peaks = null;
+      state.selectedId = null;
 
       entries.sort((a, b) => a.file.lastModified - b.file.lastModified);
 
@@ -832,8 +846,11 @@
         newName: entry.file.name
       }));
 
-      state.selectedId = state.items.length ? state.items[0].id : null;
       el.exportBtn.disabled = state.items.length === 0;
+      if (!state.items.length) {
+        el.waveTrackLabel.textContent = "No audio loaded";
+        el.timeTotal.textContent = "00:00.00";
+      }
 
       recomputeAllFilenames();
       renderWorkspace();
@@ -850,8 +867,8 @@
       renderTable();
       updateStatusBar();
 
-      if (state.selectedId) {
-        selectItem(state.selectedId, false);
+      if (state.items.length > 0) {
+        selectItem(state.items[0].id, false);
       }
     }
 
