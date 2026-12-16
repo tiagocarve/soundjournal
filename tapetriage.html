@@ -70,6 +70,24 @@
       background: #38bdf8;
       margin-top: -3.5px;
     }
+
+    /* Draggable column resize handles */
+    #fileTable th {
+      position: relative;
+    }
+    .col-resizer {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 6px;
+      height: 100%;
+      cursor: col-resize;
+      user-select: none;
+    }
+    .col-resizer:hover,
+    .col-resizer.resizing {
+      background: rgba(56, 189, 248, 0.45);
+    }
   </style>
 </head>
 <body class="flex flex-col h-screen select-none bg-studio-bg text-slate-200 font-sans">
@@ -266,13 +284,13 @@
         <tr>
           <th class="py-1.5 px-2 w-14 text-center border-r border-studio-border/60" title="Tick files to include in Rename">Rename?</th>
           <th class="py-1.5 px-2 w-14 text-center border-r border-studio-border/60">Status</th>
-          <th class="py-1.5 px-2.5 border-r border-studio-border/60">Current Name</th>
-          <th class="py-1.5 px-2.5 border-r border-studio-border/60 text-emerald-400">New Name</th>
+          <th class="py-1.5 px-2.5 w-64 border-r border-studio-border/60">Current Name</th>
+          <th class="py-1.5 px-2.5 w-72 border-r border-studio-border/60 text-emerald-400">New Name</th>
           <th class="py-1.5 px-2 w-20 text-right border-r border-studio-border/60">Duration</th>
           <th class="py-1.5 px-2.5 w-36 border-r border-studio-border/60 text-slate-400">Modified</th>
           <th class="py-1.5 px-2.5 w-36 border-r border-studio-border/60 text-studio-accent">Calc Start</th>
-          <th class="py-1.5 px-1.5 w-32 border-r border-studio-border/60">Subject</th>
-          <th class="py-1.5 px-1.5 w-36">Extra Tags</th>
+          <th class="py-1.5 px-2 w-48 border-r border-studio-border/60">Subject</th>
+          <th class="py-1.5 px-2 min-w-[240px]">Extra Tags</th>
         </tr>
       </thead>
       <tbody id="fileTbody" class="divide-y divide-studio-border/50"></tbody>
@@ -1624,8 +1642,43 @@
       }
     });
 
+    function initResizableColumns() {
+      const headers = el.fileTable.querySelectorAll("thead th");
+      headers.forEach((th) => {
+        if (th.querySelector(".col-resizer")) return;
+        const handle = document.createElement("div");
+        handle.className = "col-resizer";
+        th.appendChild(handle);
+
+        handle.addEventListener("mousedown", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const startX = e.clientX;
+          const startWidth = th.getBoundingClientRect().width;
+          handle.classList.add("resizing");
+          el.fileTable.style.tableLayout = "fixed";
+
+          const onMouseMove = (moveEvt) => {
+            const newWidth = Math.max(48, startWidth + (moveEvt.clientX - startX));
+            th.style.width = `${newWidth}px`;
+            th.style.minWidth = `${newWidth}px`;
+          };
+
+          const onMouseUp = () => {
+            handle.classList.remove("resizing");
+            document.removeEventListener("mousemove", onMouseMove);
+            document.removeEventListener("mouseup", onMouseUp);
+          };
+
+          document.addEventListener("mousemove", onMouseMove);
+          document.addEventListener("mouseup", onMouseUp);
+        });
+      });
+    }
+
     window.addEventListener("load", () => {
       resizeWaveformCanvas();
+      initResizableColumns();
     });
   </script>
 </body>
