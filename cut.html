@@ -16,6 +16,9 @@
         #wave-wrapper { width: 100%; height: 150px; margin: 20px 0; position: relative; background: rgba(0,0,0,0.4); cursor: crosshair; border-radius: 6px; overflow: hidden; touch-action: none; }
         #wave-canvas { width: 100%; height: 100%; display: block; }
         #wave-clip { position: absolute; height: 100%; background: var(--accent); opacity: 0.2; top: 0; pointer-events: none; border-left: 2px solid var(--accent); border-right: 2px solid var(--accent); }
+     .clip-handle { position: absolute; top: 0; width: 10px; height: 100%; pointer-events: auto; cursor: ew-resize; z-index: 3; }
+     .clip-handle.left { left: -5px; }
+     .clip-handle.right { right: -5px; }
         
         .dashboard { display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: 25px; margin-top: 30px; padding: 0 10px; }
         .slider-stack { display: flex; flex-direction: column; gap: 10px; text-align: left; }
@@ -34,6 +37,11 @@
         .transport-btn:disabled { opacity: 0.1; cursor: default; }
 
         .reset-btn { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); background: none; border: none; color: var(--text); font-size: 14px; cursor: pointer; opacity: 0.3; }
+        .slot-bar { margin-top: 18px; display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; align-items: center; }
+     .slot-btn { padding: 4px 10px; font-size: 9px; letter-spacing: 1.5px; border-radius: 4px; border: 1px solid rgba(128,128,128,0.25); background: var(--btn-bg); color: var(--text); cursor: pointer; font-family: monospace; }
+     .slot-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+     .slot-btn.saved { border-color: var(--accent); color: var(--accent); }
+     .slot-btn:disabled { opacity: 0.2; cursor: default; }
         #file-info { font-size: 8px; margin-top: 40px; opacity: 0.3; letter-spacing: 3px; font-weight: 600; }
         .theme-toggle { position: absolute; top: 30px; right: 30px; cursor: pointer; opacity: 0.4; font-size: 16px; }
     </style>
@@ -46,7 +54,10 @@
         
         <div id="wave-wrapper" onmousedown="startSelection(event)">
             <canvas id="wave-canvas"></canvas>
-            <div id="wave-clip"></div>
+            <div id="wave-clip">
+                <div class="clip-handle left" onmousedown="startEdgeDrag(event, 'left')"></div>
+                <div class="clip-handle right" onmousedown="startEdgeDrag(event, 'right')"></div>
+            </div>
         </div>
 
         <div class="dashboard">
@@ -62,6 +73,18 @@
                 <div class="slider-label">DURATION <span><input type="number" id="dur-num" class="num-input" value="3.0" step="0.1" oninput="syncInputs('dur')">s</span></div>
                 <input type="range" id="dur-slider" min="0.1" max="15.0" step="0.1" value="3.0" oninput="syncInputs('dur')">
             </div>
+        </div>
+
+        <div style="display:flex;justify-content:center;align-items:center;gap:22px;margin-top:14px;">
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:9px;letter-spacing:1.5px;opacity:0.65;cursor:pointer;">
+                <input type="checkbox" id="snap-zero" checked onchange="if(isPlaying) restart()">
+                ZERO-CROSS SNAP
+            </label>
+            <label style="display:inline-flex;align-items:center;gap:8px;font-size:9px;letter-spacing:1.5px;opacity:0.65;">
+                X-FADE
+                <input type="range" id="xfade-slider" min="0" max="0.5" step="0.01" value="0.02" style="width:80px;" oninput="document.getElementById('xfade-val').textContent=parseFloat(this.value).toFixed(2)+'s'" onchange="if(isPlaying) restart()">
+                <span id="xfade-val" style="font-family:monospace;color:var(--accent);">0.02s</span>
+            </label>
         </div>
 
         <div class="ctrl-group">
@@ -84,20 +107,33 @@
                 <svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
             </button>
         </div>
-
+        <div class="slot-bar" id="slot-bar" title="Click: recall | Shift+click or right-click: save">
+            <button class="slot-btn" data-slot="0" onclick="handleSlotClick(event,0)" oncontextmenu="saveSlot(event,0)" disabled>A · --</button>
+            <button class="slot-btn" data-slot="1" onclick="handleSlotClick(event,1)" oncontextmenu="saveSlot(event,1)" disabled>B · --</button>
+            <button class="slot-btn" data-slot="2" onclick="handleSlotClick(event,2)" oncontextmenu="saveSlot(event,2)" disabled>C · --</button>
+        </div>
+        <div class="slot-bar" id="history-bar" style="margin-top:8px;opacity:0.75;"></div>
         <button class="reset-btn" onclick="resetControls()">↺</button>
         <div id="file-info">DROP OR LOAD AUDIO</div>
         <input type="file" id="au-in" hidden accept="audio/*">
     </div>
 
     <script>
-        let ctx, buffer, source, gainNode, startTime = 0;
+        let ctx, buffer, source, gainNode, startTime = 0, targetGain = 1.0;
         let isPlaying = false, isReversed = false, isDragging = false, dragAnchor = 0;
-
+      let edgeMode = null, edgeOrigStart = 0, edgeOrigDur = 0, edgeAnchorX = 0;
+      let playheadRaf = null, playStartCtxTime = 0, playStartSpeed = 1.0;
+        const loopSlots = [null, null, null];
+        const loopHistory = [];
+    
         async function loadAudio(file) {
             document.getElementById('file-info').innerText = file.name.toUpperCase();
-            if(!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
-            gainNode = ctx.createGain(); gainNode.connect(ctx.destination);
+            if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+            if (ctx.state === 'suspended') await ctx.resume();
+            if (!gainNode) {
+                gainNode = ctx.createGain();
+                gainNode.connect(ctx.destination);
+            }
             const ab = await file.arrayBuffer();
             buffer = await ctx.decodeAudioData(ab);
             document.getElementById('dur-slider').max = buffer.duration.toFixed(1);
@@ -105,174 +141,476 @@
             drawWave();
             document.querySelectorAll('button').forEach(b => b.disabled = false);
             randomize();
+            renderSlotsAndHistory();
         }
-
+    
         function drawWave() {
             const canv = document.getElementById('wave-canvas'), dpt = canv.getContext('2d'), dpr = window.devicePixelRatio || 1;
             canv.width = canv.offsetWidth * dpr; canv.height = canv.offsetHeight * dpr; dpt.scale(dpr, dpr);
             const data = buffer.getChannelData(0), step = Math.ceil(data.length / canv.offsetWidth);
-            dpt.clearRect(0,0,canv.width,canv.height);
+            dpt.clearRect(0, 0, canv.width, canv.height);
             dpt.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--wave').trim();
-            for(let i=0; i<canv.offsetWidth; i++) {
-                let min=1, max=-1;
-                for(let j=0; j<step; j++) { const d = data[(i*step)+j]; if(d<min) min=d; if(d>max) max=d; }
-                dpt.globalAlpha = 0.6; dpt.fillRect(i, (1+min)*(canv.offsetHeight/2), 1, Math.max(1, (max-min)*(canv.offsetHeight/2)));
+            for (let i = 0; i < canv.offsetWidth; i++) {
+                let min = 1, max = -1;
+                for (let j = 0; j < step; j++) {
+                    const d = data[(i * step) + j];
+                    if (d < min) min = d;
+                    if (d > max) max = d;
+                }
+                dpt.globalAlpha = 0.6;
+                dpt.fillRect(i, (1 + min) * (canv.offsetHeight / 2), 1, Math.max(1, (max - min) * (canv.offsetHeight / 2)));
             }
         }
+    
+        /* ZERO-CROSSING SNAP TO PREVENT HARD JUMPS */
+        function findZeroCrossing(sampleIndex, searchWindow = 600) {
+            const data = buffer.getChannelData(0);
+            const start = Math.max(1, sampleIndex - searchWindow);
+            const end = Math.min(data.length - 1, sampleIndex + searchWindow);
+            let best = sampleIndex;
+            let minDiff = Infinity;
+    
+            for (let i = start; i < end; i++) {
+                if ((data[i - 1] <= 0 && data[i] >= 0) || (data[i - 1] >= 0 && data[i] <= 0)) {
+                    const diff = Math.abs(i - sampleIndex);
+                    if (diff < minDiff) {
+                        minDiff = diff;
+                        best = i;
+                    }
+                }
+            }
+            return best;
+        }
+    
+        /* BUILD A SMOOTH, DE-CLICKED LOOP BUFFER */
+        function buildLoopBuffer(startSec, durSec, reverse) {
+          const sr = buffer.sampleRate;
+          const snap = document.getElementById('snap-zero')?.checked ?? true;
+          const xfadeSec = Math.max(0, parseFloat(document.getElementById('xfade-slider')?.value) || 0);
 
+          const rawStart = Math.floor(Math.max(0, startSec) * sr);
+          const rawEnd = Math.min(buffer.length, rawStart + Math.max(1, Math.floor(durSec * sr)));
+
+          const sStart = snap ? findZeroCrossing(rawStart) : rawStart;
+          const sEnd = Math.max(sStart + 64, snap ? findZeroCrossing(rawEnd) : rawEnd);
+          const frames = sEnd - sStart;
+
+          const slice = ctx.createBuffer(buffer.numberOfChannels, frames, sr);
+          // Cap crossfade to 35% of the loop so very short slices stay intact
+          const xfadeFrames = Math.min(Math.floor(xfadeSec * sr), Math.floor(frames * 0.35));
+
+          for (let c = 0; c < buffer.numberOfChannels; c++) {
+              const srcData = buffer.getChannelData(c);
+              const outData = slice.getChannelData(c);
+
+              for (let i = 0; i < frames; i++) {
+                  outData[i] = srcData[reverse ? (sEnd - 1 - i) : (sStart + i)];
+              }
+
+              if (xfadeFrames > 1) {
+                  const tailStart = frames - xfadeFrames;
+                  const tailCopy = outData.slice(tailStart);
+
+                  for (let i = 0; i < xfadeFrames; i++) {
+                      const t = i / (xfadeFrames - 1);
+                      const fadeIn = Math.sin(t * Math.PI * 0.5);
+                      const fadeOut = Math.cos(t * Math.PI * 0.5);
+
+                      // Blend tail into head so the loop seam is seamless
+                      outData[i] = outData[i] * fadeIn + tailCopy[i] * fadeOut;
+                      // Taper the end of the tail down to meet the wrapped head
+                      outData[tailStart + i] = tailCopy[i] * fadeOut;
+                  }
+              } else {
+                  const fadeFrames = Math.min(Math.floor(0.006 * sr), Math.floor(frames * 0.2));
+                  for (let i = 0; i < fadeFrames; i++) {
+                      const g = Math.sin((i / fadeFrames) * (Math.PI / 2));
+                      outData[i] *= g;
+                      outData[frames - 1 - i] *= g;
+                  }
+              }
+          }
+          return slice;
+      }
+        function findZeroCrossing(sampleIndex, searchWindow = 600) {
+          const data = buffer.getChannelData(0);
+          const start = Math.max(1, sampleIndex - searchWindow);
+          const end = Math.min(data.length - 1, sampleIndex + searchWindow);
+          let best = sampleIndex, minDiff = Infinity;
+          for (let i = start; i < end; i++) {
+              if ((data[i - 1] <= 0 && data[i] >= 0) || (data[i - 1] >= 0 && data[i] <= 0)) {
+                  const diff = Math.abs(i - sampleIndex);
+                  if (diff < minDiff) { minDiff = diff; best = i; }
+              }
+          }
+          return best;
+      }
+
+      function buildLoopBuffer(startSec, durSec, reverse) {
+          const sr = buffer.sampleRate;
+          const snap = document.getElementById('snap-zero')?.checked ?? true;
+          const rawStart = Math.floor(Math.max(0, startSec) * sr);
+          const rawEnd = Math.min(buffer.length, rawStart + Math.max(1, Math.floor(durSec * sr)));
+
+          const sStart = snap ? findZeroCrossing(rawStart) : rawStart;
+          const sEnd = Math.max(sStart + 64, snap ? findZeroCrossing(rawEnd) : rawEnd);
+          const frames = sEnd - sStart;
+
+          const slice = ctx.createBuffer(buffer.numberOfChannels, frames, sr);
+          const fadeFrames = Math.min(Math.floor(0.006 * sr), Math.floor(frames * 0.2));
+          for (let c = 0; c < buffer.numberOfChannels; c++) {
+              const srcData = buffer.getChannelData(c);
+              const outData = slice.getChannelData(c);
+              for (let i = 0; i < frames; i++) {
+                  outData[i] = srcData[reverse ? (sEnd - 1 - i) : (sStart + i)];
+              }
+              for (let i = 0; i < fadeFrames; i++) {
+                  const g = Math.sin((i / fadeFrames) * (Math.PI / 2));
+                  outData[i] *= g;
+                  outData[frames - 1 - i] *= g;
+              }
+          }
+          return slice;
+      }
+
+      function startEdgeDrag(e, side) {
+          if (!buffer) return;
+          e.stopPropagation();
+          edgeMode = e.shiftKey ? 'slide' : side;
+          edgeOrigStart = startTime;
+          edgeOrigDur = parseFloat(document.getElementById('dur-slider').value) || 0.05;
+          edgeAnchorX = e.clientX;
+          window.addEventListener('mousemove', updateEdgeDrag);
+          window.addEventListener('mouseup', endEdgeDrag);
+      }
+
+      function updateEdgeDrag(e) {
+          if (!edgeMode || !buffer) return;
+          const rect = document.getElementById('wave-wrapper').getBoundingClientRect();
+          const deltaSec = ((e.clientX - edgeAnchorX) / rect.width) * buffer.duration;
+          let nextStart = edgeOrigStart;
+          let nextDur = edgeOrigDur;
+
+          if (edgeMode === 'slide') {
+              nextStart = Math.max(0, Math.min(buffer.duration - edgeOrigDur, edgeOrigStart + deltaSec));
+          } else if (edgeMode === 'left') {
+              const origEnd = edgeOrigStart + edgeOrigDur;
+              nextStart = Math.max(0, Math.min(origEnd - 0.05, edgeOrigStart + deltaSec));
+              nextDur = origEnd - nextStart;
+          } else if (edgeMode === 'right') {
+              nextDur = Math.max(0.05, Math.min(buffer.duration - edgeOrigStart, edgeOrigDur + deltaSec));
+          }
+
+          startTime = nextStart;
+          document.getElementById('dur-slider').value = nextDur.toFixed(2);
+          document.getElementById('dur-num').value = nextDur.toFixed(2);
+          updateMix();
+      }
+
+      function endEdgeDrag() {
+          edgeMode = null;
+          window.removeEventListener('mousemove', updateEdgeDrag);
+          window.removeEventListener('mouseup', endEdgeDrag);
+          if (isPlaying) restart();
+      }
         /* DIRECT WAVEFORM SELECTION LOGIC */
         function startSelection(e) {
-            if(!buffer) return;
+            if (!buffer) return;
             isDragging = true;
             const rect = e.currentTarget.getBoundingClientRect();
             dragAnchor = ((e.clientX - rect.left) / rect.width) * buffer.duration;
             startTime = dragAnchor;
-            
+    
             window.addEventListener('mousemove', updateSelection);
             window.addEventListener('mouseup', endSelection);
         }
-
+    
         function updateSelection(e) {
-            if(!isDragging) return;
+            if (!isDragging) return;
             const wrap = document.getElementById('wave-wrapper');
             const rect = wrap.getBoundingClientRect();
             let currentX = ((e.clientX - rect.left) / rect.width) * buffer.duration;
             currentX = Math.max(0, Math.min(currentX, buffer.duration));
-
+    
             startTime = Math.min(dragAnchor, currentX);
-            const newDur = Math.abs(currentX - dragAnchor);
-            
+            const newDur = Math.max(0.05, Math.min(buffer.duration, Math.abs(currentX - dragAnchor)));
+    
             document.getElementById('dur-slider').value = newDur.toFixed(2);
             document.getElementById('dur-num').value = newDur.toFixed(2);
             updateMix();
         }
-
+    
         function endSelection() {
             isDragging = false;
             window.removeEventListener('mousemove', updateSelection);
             window.removeEventListener('mouseup', endSelection);
+            pushHistory();
             if(isPlaying) restart();
         }
-
+    
         function syncInputs(type) {
             const slider = document.getElementById(`${type}-slider`), num = document.getElementById(`${type}-num`);
-            if (event.target.type === 'number') slider.value = num.value; else num.value = slider.value;
+            if (window.event && window.event.target.type === 'number') slider.value = num.value; else num.value = slider.value;
             updateMix();
-            if(isPlaying && type === 'dur') restart();
+            if (isPlaying && type === 'dur') restart();
         }
-
+    
         function updateMix() {
-            const v = document.getElementById('vol-slider').value;
-            const s = document.getElementById('speed-slider').value;
-            if(gainNode) gainNode.gain.setTargetAtTime(v, ctx.currentTime, 0.02);
-            if(source) source.playbackRate.setTargetAtTime(s, ctx.currentTime, 0.02);
-            updateUI();
-        }
-
+          const rawV = parseFloat(document.getElementById('vol-slider').value);
+          const rawS = parseFloat(document.getElementById('speed-slider').value);
+          targetGain = Number.isFinite(rawV) ? Math.max(0, rawV) : 1.0;
+          const s = Number.isFinite(rawS) ? Math.max(0.1, rawS) : 1.0;
+          if (gainNode && ctx) gainNode.gain.setTargetAtTime(targetGain, ctx.currentTime, 0.015);
+          if (source && ctx) source.playbackRate.setTargetAtTime(s, ctx.currentTime, 0.015);
+          updateUI();
+      }
         function resetControls() {
             document.getElementById('vol-slider').value = 1.0;
             document.getElementById('speed-slider').value = 1.0;
             document.getElementById('dur-slider').value = 3.0;
             syncInputs('vol'); syncInputs('speed'); syncInputs('dur');
             isReversed = false; document.getElementById('rev-btn').classList.remove('active');
-            if(isPlaying) restart();
+            if (isPlaying) restart();
         }
-
+    
         function toggleReverse() {
             isReversed = !isReversed; document.getElementById('rev-btn').classList.toggle('active');
-            if(isPlaying) restart();
+            if (isPlaying) restart();
         }
-
+    
         function randomize() {
             if(!buffer) return;
             const dur = parseFloat(document.getElementById('dur-slider').value);
             startTime = Math.random() * (buffer.duration - dur);
+            pushHistory();
             updateUI();
             if(isPlaying) restart();
         }
+        function startPlayhead(dur) {
+          stopPlayhead();
+          playStartCtxTime = ctx.currentTime;
+          playStartSpeed = parseFloat(document.getElementById('speed-slider').value) || 1.0;
 
+          const tick = () => {
+              if (!isPlaying || !buffer) return;
+              const canv = document.getElementById('wave-canvas');
+              const dpt = canv.getContext('2d');
+              drawWave();
+
+              const elapsed = (ctx.currentTime - playStartCtxTime) * playStartSpeed;
+              const localPos = dur > 0 ? (elapsed % dur) : 0;
+              const playSec = isReversed
+                  ? (startTime + dur - localPos)
+                  : (startTime + localPos);
+
+              const x = (playSec / buffer.duration) * canv.offsetWidth;
+              dpt.save();
+              dpt.strokeStyle = '#ffffff';
+              dpt.globalAlpha = 0.85;
+              dpt.lineWidth = 1.5;
+              dpt.beginPath();
+              dpt.moveTo(x, 0);
+              dpt.lineTo(x, canv.offsetHeight);
+              dpt.stroke();
+              dpt.restore();
+
+              playheadRaf = requestAnimationFrame(tick);
+          };
+          playheadRaf = requestAnimationFrame(tick);
+      }
+
+      function stopPlayhead() {
+          if (playheadRaf) {
+              cancelAnimationFrame(playheadRaf);
+              playheadRaf = null;
+          }
+          if (buffer) drawWave();
+      }
         function playLoop() {
-            source = ctx.createBufferSource();
-            const dur = parseFloat(document.getElementById('dur-slider').value);
-            if(isReversed) {
-                const rev = ctx.createBuffer(buffer.numberOfChannels, buffer.length, buffer.sampleRate);
-                for(let c=0; c<buffer.numberOfChannels; c++) rev.getChannelData(c).set([...buffer.getChannelData(c)].reverse());
-                source.buffer = rev;
-                source.loopStart = Math.max(0, buffer.duration - startTime - dur);
-                source.loopEnd = buffer.duration - startTime;
-            } else {
-                source.buffer = buffer;
-                source.loopStart = startTime;
-                source.loopEnd = startTime + dur;
-            }
-            source.loop = true; source.connect(gainNode);
-            source.playbackRate.value = document.getElementById('speed-slider').value;
-            source.start(0, isReversed ? source.loopStart : startTime);
-            isPlaying = true;
-            document.getElementById('play-svg').innerHTML = '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
-        }
+          if (!buffer) return;
+          const dur = Math.max(0.05, parseFloat(document.getElementById('dur-slider').value) || 0.05);
+          source = ctx.createBufferSource();
+          source.buffer = buildLoopBuffer(startTime, dur, isReversed);
+          source.loop = true;
+          source.connect(gainNode);
 
-        function stopLoop() {
-            if(source) { source.stop(); source = null; }
-            isPlaying = false;
-            document.getElementById('play-svg').innerHTML = '<path d="M8 5v14l11-7z"/>';
-        }
+          gainNode.gain.cancelScheduledValues(ctx.currentTime);
+          gainNode.gain.setValueAtTime(0, ctx.currentTime);
+          gainNode.gain.linearRampToValueAtTime(targetGain, ctx.currentTime + 0.008);
 
-        function restart() { stopLoop(); playLoop(); }
+          source.playbackRate.value = parseFloat(document.getElementById('speed-slider').value) || 1.0;
+          source.start(0); startPlayhead(dur);
+          isPlaying = true;
+          document.getElementById('play-svg').innerHTML = '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
+      }
+
+      function stopLoop() {
+          if (source) {
+              const oldSource = source;
+              source = null;
+              gainNode.gain.cancelScheduledValues(ctx.currentTime);
+              gainNode.gain.setTargetAtTime(0, ctx.currentTime, 0.004);
+              setTimeout(() => { try { oldSource.stop(); } catch (e) {} }, 20);
+          }
+          isPlaying = false; stopPlayhead();
+          document.getElementById('play-svg').innerHTML = '<path d="M8 5v14l11-7z"/>';
+      }
+
+      function restart() { stopLoop(); setTimeout(playLoop, 20); }
+    
         function toggleLoop() { isPlaying ? stopLoop() : playLoop(); }
-
+    
         function updateUI() {
-            if(!buffer) return;
+            if (!buffer) return;
             const dur = parseFloat(document.getElementById('dur-slider').value);
-            document.getElementById('wave-clip').style.left = (startTime / buffer.duration)*100 + "%";
-            document.getElementById('wave-clip').style.width = (dur / buffer.duration)*100 + "%";
+            document.getElementById('wave-clip').style.left = (startTime / buffer.duration) * 100 + "%";
+            document.getElementById('wave-clip').style.width = (dur / buffer.duration) * 100 + "%";
         }
-
+    
         function toggleTheme() {
             const d = document.documentElement;
             d.setAttribute('data-theme', d.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
-            if(buffer) setTimeout(drawWave, 50);
+            if (buffer) setTimeout(drawWave, 50);
         }
-
+    
         function handleDrop(e) {
             e.preventDefault();
             const f = e.dataTransfer.files[0];
-            if(f && f.type.startsWith('audio/')) loadAudio(f);
+            if (f && f.type.startsWith('audio/')) loadAudio(f);
         }
-
-        document.getElementById('au-in').onchange = (e) => { if(e.target.files[0]) loadAudio(e.target.files[0]); };
-
+    
+        document.getElementById('au-in').onchange = (e) => { if (e.target.files[0]) loadAudio(e.target.files[0]); };
+    
         function downloadSlice() {
-            const dur = parseFloat(document.getElementById('dur-slider').value);
-            const sr = buffer.sampleRate, frames = Math.floor(dur * sr);
-            const slice = ctx.createBuffer(buffer.numberOfChannels, frames, sr);
-            for(let c=0; c<buffer.numberOfChannels; c++) {
-                let data = buffer.getChannelData(c).slice(Math.floor(startTime*sr), Math.floor(startTime*sr)+frames);
-                if(isReversed) data = data.reverse();
-                const fade = Math.floor(0.008 * sr);
-                for(let i=0; i<fade; i++) { const f = i/fade; data[i]*=f; data[data.length-1-i]*=f; }
-                slice.getChannelData(c).set(data);
-            }
-            const a = document.createElement('a');
-            a.href = URL.createObjectURL(new Blob([bufferToWav(slice)], {type:'audio/wav'}));
-            a.download = `loop_${dur.toFixed(2)}s.wav`; a.click();
+            const dur = Math.max(0.05, parseFloat(document.getElementById('dur-slider').value) || 0.05);
+          const slice = buildLoopBuffer(startTime, dur, isReversed);
         }
-
+    
         function bufferToWav(ab) {
-            let n=ab.numberOfChannels, len=ab.length*n*2+44, buf=new ArrayBuffer(len), view=new DataView(buf), pos=0;
-            const s16 = (d) => { view.setInt16(pos, d, true); pos+=2; };
-            const s32 = (d) => { view.setUint32(pos, d, true); pos+=4; };
-            s32(0x46464952); s32(len-8); s32(0x45564157); s32(0x20746d66); s32(16);
-            s16(1); s16(n); s32(ab.sampleRate); s32(ab.sampleRate*2*n);
-            s16(n*2); s16(16); s32(0x61746164); s32(len-pos-4);
-            for(let i=0; i<ab.length; i++) {
-                for(let c=0; c<n; c++) {
+            let n = ab.numberOfChannels, len = ab.length * n * 2 + 44, buf = new ArrayBuffer(len), view = new DataView(buf), pos = 0;
+            const s16 = (d) => { view.setInt16(pos, d, true); pos += 2; };
+            const s32 = (d) => { view.setUint32(pos, d, true); pos += 4; };
+            s32(0x46464952); s32(len - 8); s32(0x45564157); s32(0x20746d66); s32(16);
+            s16(1); s16(n); s32(ab.sampleRate); s32(ab.sampleRate * 2 * n);
+            s16(n * 2); s16(16); s32(0x61746164); s32(len - pos - 4);
+            for (let i = 0; i < ab.length; i++) {
+                for (let c = 0; c < n; c++) {
                     let s = Math.max(-1, Math.min(1, ab.getChannelData(c)[i]));
                     s16(s < 0 ? s * 32768 : s * 32767);
                 }
             }
             return buf;
         }
+        function pushHistory() {
+            if (!buffer) return;
+            const dur = parseFloat(document.getElementById('dur-slider').value) || 0.05;
+            const entry = { start: startTime, dur, rev: isReversed };
+            loopHistory.unshift(entry);
+            if (loopHistory.length > 5) loopHistory.pop();
+            renderSlotsAndHistory();
+        }
+
+        function saveSlot(e, idx) {
+            if (e) e.preventDefault();
+            if (!buffer) return;
+            const dur = parseFloat(document.getElementById('dur-slider').value) || 0.05;
+            loopSlots[idx] = { start: startTime, dur, rev: isReversed };
+            renderSlotsAndHistory();
+        }
+
+        function applyLoopSpec(spec) {
+            if (!buffer || !spec) return;
+            startTime = Math.max(0, Math.min(buffer.duration - 0.05, spec.start));
+            const clampedDur = Math.max(0.05, Math.min(buffer.duration - startTime, spec.dur));
+            document.getElementById('dur-slider').value = clampedDur.toFixed(2);
+            document.getElementById('dur-num').value = clampedDur.toFixed(2);
+            isReversed = !!spec.rev;
+            document.getElementById('rev-btn').classList.toggle('active', isReversed);
+            updateUI();
+            if (isPlaying) restart();
+        }
+
+        function handleSlotClick(e, idx) {
+            if (e.shiftKey || !loopSlots[idx]) {
+                saveSlot(e, idx);
+            } else {
+                applyLoopSpec(loopSlots[idx]);
+            }
+        }
+
+        function renderSlotsAndHistory() {
+            const labels = ['A', 'B', 'C'];
+            document.querySelectorAll('#slot-bar .slot-btn').forEach((btn, i) => {
+                btn.disabled = !buffer;
+                const s = loopSlots[i];
+                if (!s) {
+                    btn.textContent = `${labels[i]} · --`;
+                    btn.classList.remove('saved');
+                } else {
+                    btn.textContent = `${labels[i]} · ${s.start.toFixed(1)}s${s.rev ? 'R' : ''}`;
+                    btn.classList.add('saved');
+                }
+            });
+
+            const histEl = document.getElementById('history-bar');
+            histEl.innerHTML = '';
+            loopHistory.forEach((h, i) => {
+                const b = document.createElement('button');
+                b.className = 'slot-btn';
+                b.disabled = !buffer;
+                b.textContent = `H${i + 1} · ${h.start.toFixed(1)}s${h.rev ? 'R' : ''}`;
+                b.onclick = () => applyLoopSpec(h);
+                histEl.appendChild(b);
+            });
+        }
+        document.addEventListener('keydown', (e) => {
+         if (!buffer) return;
+         const tag = document.activeElement?.tagName;
+         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+         const step = e.shiftKey ? 0.5 : 0.1;
+         const durSlider = document.getElementById('dur-slider');
+         const durNum = document.getElementById('dur-num');
+         let dur = parseFloat(durSlider.value) || 0.05;
+
+         if (e.code === 'Space') {
+             e.preventDefault();
+             toggleLoop();
+         } else if (e.key === 'r' || e.key === 'R') {
+             e.preventDefault();
+             randomize();
+         } else if (e.key === 'i' || e.key === 'I') {
+             e.preventDefault();
+             toggleReverse();
+         } else if (e.key === 'Escape') {
+             e.preventDefault();
+             stopLoop();
+         } else if (e.key === 'ArrowLeft') {
+             e.preventDefault();
+             startTime = Math.max(0, startTime - step);
+             updateUI();
+             if (isPlaying) restart();
+         } else if (e.key === 'ArrowRight') {
+             e.preventDefault();
+             startTime = Math.min(Math.max(0, buffer.duration - dur), startTime + step);
+             updateUI();
+             if (isPlaying) restart();
+         } else if (e.key === '[') {
+             e.preventDefault();
+             dur = Math.max(0.05, dur - step);
+             durSlider.value = dur.toFixed(2);
+             durNum.value = dur.toFixed(2);
+             updateUI();
+             if (isPlaying) restart();
+         } else if (e.key === ']') {
+             e.preventDefault();
+             dur = Math.min(buffer.duration - startTime, dur + step);
+             durSlider.value = dur.toFixed(2);
+             durNum.value = dur.toFixed(2);
+             updateUI();
+             if (isPlaying) restart();
+         }
+     });
     </script>
 </body>
 </html>
