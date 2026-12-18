@@ -3,43 +3,59 @@
 
 <head>
     <meta charset="UTF-8">
-    <title>Soundjournal | Scout V5.6</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Soundjournal | Scout V5.7</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Lora:ital,wght@0,400;0,600;1,400&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&family=Special+Elite&display=swap" rel="stylesheet">
     <style>
-        /* 1. Light Mode: Clean, bright paper white with slate text and emerald accent */
+        /* 1. Light Mode */
         :root[data-theme="light"] {
             --bg: #f8fafc;
+            --panel: #f1f5f9;
             --text: #334155;
+            --muted: #64748b;
             --ui: #e2e8f0;
+            --border: rgba(51, 65, 85, 0.14);
             --accent: #059669;
             --wave: #059669;
             --pulse: #e2e8f0;
         }
 
-        /* 2. Dark Mode: Deep slate/charcoal gray */
+        /* 2. Dark Mode */
         :root[data-theme="dark"] {
             --bg: #0d0e11;
-            --text: #9ca3af;
-            --ui: #14161b;
+            --panel: #111318;
+            --text: #cbd5e1;
+            --muted: #6b7280;
+            --ui: #171a21;
+            --border: rgba(255, 255, 255, 0.08);
             --accent: #10b981;
-            --wave: #232730;
+            --wave: #2d3442;
             --pulse: #1a1d24;
         }
 
-        /* 3. OLED Mode: True absolute pitch black with high-contrast electric accents */
+        /* 3. OLED Mode */
         :root[data-theme="oled"] {
             --bg: #000000;
-            --text: #a3a3a3;
-            --ui: #0a0a0a;
+            --panel: #070707;
+            --text: #d4d4d4;
+            --muted: #737373;
+            --ui: #111111;
+            --border: rgba(255, 255, 255, 0.12);
             --accent: #34d399;
             --wave: #262626;
             --pulse: #171717;
         }
 
-        /* 4. Sepia Mode: Distinct rich vintage book paper tone with amber/brown contrast */
+        /* 4. Sepia Mode */
         :root[data-theme="sepia"] {
             --bg: #f4ebd9;
+            --panel: #ede2cc;
             --text: #5c4731;
+            --muted: #8c7358;
             --ui: #e4d8c3;
+            --border: rgba(92, 71, 49, 0.16);
             --accent: #b45309;
             --wave: #b45309;
             --pulse: #e4d8c3;
@@ -50,24 +66,20 @@
             display: none;
         }
 
-        /* Chrome, Safari, Edge */
-        * {
+        *, *::before, *::after {
+            box-sizing: border-box;
             -ms-overflow-style: none;
             scrollbar-width: none;
+            transition: background-color 0.35s ease, color 0.35s ease, border-color 0.25s ease;
         }
 
-        /* IE, Firefox */
-
         @keyframes globalPulse {
+            0%, 100% { background-color: var(--bg); }
+            50% { background-color: var(--pulse); }
+        }
 
-            0%,
-            100% {
-                background-color: var(--bg);
-            }
-
-            50% {
-                background-color: var(--pulse);
-            }
+        @keyframes spin {
+            to { transform: rotate(360deg); }
         }
 
         html.timer-finished,
@@ -76,20 +88,14 @@
             animation: globalPulse 1.5s infinite !important;
         }
 
-        * {
-            transition: background-color 0.4s ease, color 0.4s ease;
-            box-sizing: border-box;
-        }
-
-        body,
-        html {
+        body, html {
             margin: 0;
             padding: 0;
             background-color: var(--bg);
             color: var(--text);
             height: 100%;
             width: 100%;
-            font-family: 'Georgia', serif;
+            font-family: 'Lora', Georgia, serif;
             overflow: hidden;
         }
 
@@ -97,10 +103,10 @@
         #sidebar {
             width: 320px;
             height: 100vh;
-            background: var(--bg);
-            border-right: 1px solid var(--ui);
+            background: var(--panel);
+            border-right: 1px solid var(--border);
             transform: translateX(-320px);
-            transition: 0.3s;
+            transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
             position: fixed;
             z-index: 2000;
             display: flex;
@@ -112,67 +118,82 @@
         }
 
         .sidebar-header {
-            padding: 25px;
+            padding: 22px 24px;
             border-bottom: 1px solid var(--border);
             font-size: 11px;
-            letter-spacing: 2px;
-            /* Inherit the active editor font so it changes when you cycle fonts */
-            font-family: inherit;
+            letter-spacing: 0.18em;
+            font-family: 'JetBrains Mono', monospace;
             font-weight: 600;
+            color: var(--muted);
         }
 
         #search-box {
             width: calc(100% - 40px);
-            margin: 15px 20px;
-            padding: 10px;
+            margin: 14px 20px;
+            padding: 10px 12px;
             background: var(--ui);
-            border: none;
+            border: 1px solid var(--border);
+            border-radius: 6px;
             color: var(--text);
-            font-size: 11px;
+            font-size: 12px;
             outline: none;
+        }
+
+        #search-box:focus {
+            border-color: var(--accent);
         }
 
         #history-list {
             flex: 1;
             overflow-y: auto;
-            padding: 10px;
+            padding: 6px 12px 20px;
         }
 
         .history-item {
-            padding: 15px;
+            padding: 14px 12px;
             border-bottom: 1px solid var(--border);
+            border-radius: 6px;
             cursor: pointer;
             position: relative;
-            /* Inherit the editor's active font family so it changes when you cycle fonts */
-            font-family: inherit;
+        }
+
+        .history-item:hover {
+            background: var(--ui);
         }
 
         .item-preview {
             font-size: 13px;
-            opacity: 0.8;
-            line-height: 1.4;
+            opacity: 0.9;
+            line-height: 1.45;
+            padding-right: 18px;
         }
 
         .item-tags {
-            font-family: monospace;
-            font-size: 9px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 10px;
             color: var(--accent);
             margin-top: 6px;
-            opacity: 0.6;
+            opacity: 0.85;
         }
 
         .del-btn {
             position: absolute;
-            top: 15px;
+            top: 12px;
             right: 10px;
             opacity: 0;
-            font-size: 14px;
-            transition: 0.2s;
+            font-size: 15px;
+            color: var(--muted);
             cursor: pointer;
+            padding: 0 4px;
         }
 
         .history-item:hover .del-btn {
-            opacity: 0.6;
+            opacity: 0.75;
+        }
+
+        .del-btn:hover {
+            color: #ef4444;
+            opacity: 1 !important;
         }
 
         /* Top Bar */
@@ -181,33 +202,53 @@
             top: 0;
             left: 0;
             right: 0;
-            height: 80px;
+            height: 76px;
             display: flex;
             align-items: center;
             justify-content: space-between;
-            padding: 0 30px;
+            padding: 0 24px;
             z-index: 100;
-            background: var(--bg);
+            background: color-mix(in srgb, var(--bg) 88%, transparent);
+            backdrop-filter: blur(10px);
+            border-bottom: 1px solid var(--border);
         }
 
         .nav-group {
             display: flex;
-            gap: 8px;
+            gap: 6px;
             align-items: center;
+        }
+
+        #tag-in {
+            width: 120px;
+            height: 34px;
+            padding: 0 10px;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+            background: var(--ui);
+            color: var(--accent);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 11px;
+            outline: none;
+        }
+
+        #tag-in:focus {
+            border-color: var(--accent);
         }
 
         /* Custom Audio Deck */
         #audio-deck {
             display: none;
             align-items: center;
-            gap: 15px;
+            gap: 14px;
             background: var(--ui);
-            padding: 0 18px;
-            border-radius: 4px;
+            border: 1px solid var(--border);
+            padding: 0 16px;
+            border-radius: 8px;
             flex: 1;
-            max-width: 520px;
-            margin: 0 20px;
-            height: 38px;
+            max-width: 480px;
+            margin: 0 16px;
+            height: 36px;
         }
 
         .svg-btn {
@@ -218,8 +259,7 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            opacity: 0.5;
-            transition: 0.2s;
+            opacity: 0.7;
             stroke: var(--text);
             fill: none;
         }
@@ -232,33 +272,32 @@
         #wave-box {
             position: relative;
             flex: 1;
-            height: 14px;
-            background: rgba(0, 0, 0, 0.03);
+            height: 18px;
             cursor: pointer;
             overflow: hidden;
+            border-radius: 3px;
         }
 
         #wave-canvas {
             width: 100%;
             height: 100%;
+            display: block;
         }
 
         #play-cursor {
             position: absolute;
             top: 0;
             left: 0;
-            width: 1px;
+            width: 2px;
             height: 100%;
             background: var(--accent);
         }
 
-        /* Volume Rail */
         .vol-container {
             display: flex;
             align-items: center;
-            gap: 8px;
-            opacity: 0.4;
-            transition: 0.3s;
+            gap: 6px;
+            opacity: 0.65;
         }
 
         .vol-container:hover {
@@ -266,7 +305,7 @@
         }
 
         #vol-slider {
-            width: 45px;
+            width: 48px;
             -webkit-appearance: none;
             background: transparent;
             cursor: pointer;
@@ -274,35 +313,34 @@
 
         #vol-slider::-webkit-slider-runnable-track {
             width: 100%;
-            height: 1px;
-            background: var(--text);
+            height: 2px;
+            background: var(--muted);
         }
 
         #vol-slider::-webkit-slider-thumb {
             -webkit-appearance: none;
-            height: 8px;
-            width: 8px;
+            height: 9px;
+            width: 9px;
             border-radius: 50%;
             background: var(--accent);
             margin-top: -3.5px;
             border: none;
         }
 
-        /* Main UI Circles */
+        /* Main UI Buttons */
         .zen-circle {
             width: 34px;
             height: 34px;
-            border-radius: 6px;
-            border: 1px solid var(--ui);
-            background: var(--bg);
+            border-radius: 7px;
+            border: 1px solid var(--border);
+            background: var(--ui);
             cursor: pointer;
-            opacity: 0.8;
             display: flex;
             align-items: center;
             justify-content: center;
             color: var(--text);
             outline: none;
-            transition: all 0.15s ease;
+            position: relative;
         }
 
         .zen-circle svg {
@@ -316,53 +354,178 @@
         }
 
         .zen-circle:hover {
-            opacity: 1;
             border-color: var(--accent);
             color: var(--accent);
-            background: var(--ui);
             transform: translateY(-1px);
         }
 
-        /* Editor */
-        #writing-area {
-            width: 90%;
-            max-width: 700px;
-            margin: 0 auto;
-            padding: 140px 20px 50vh 20px;
-            outline: none;
-            line-height: 1.85;
-            letter-spacing: -0.01em;
-            font-size: 20px;
-            min-height: 100vh;
-            /* Typewriter default font */
-            font-family: 'Courier New', Courier, monospace;
+        .zen-circle.is-copied,
+        .zen-circle.is-synced {
+            border-color: var(--accent);
+            color: var(--accent);
         }
 
+        .zen-circle.is-syncing svg {
+            animation: spin 0.9s linear infinite;
+            color: var(--accent);
+        }
+
+        .icon-check {
+            display: none;
+        }
+
+        .zen-circle.is-copied .icon-default {
+            display: none;
+        }
+
+        .zen-circle.is-copied .icon-check {
+            display: block;
+        }
+
+        /* Style Popover */
+        #style-popover {
+            position: fixed;
+            top: 86px;
+            right: 24px;
+            width: 288px;
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 16px;
+            z-index: 250;
+            display: none;
+            flex-direction: column;
+            gap: 12px;
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
+            font-family: 'Inter', sans-serif;
+            font-size: 12px;
+        }
+
+        #style-popover.open {
+            display: flex;
+        }
+
+        .pop-row {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .pop-row label {
+            color: var(--muted);
+            font-size: 11px;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .pop-row select,
+        .pop-row input[type="range"] {
+            width: 100%;
+        }
+
+        .pop-row select {
+            padding: 7px 9px;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+            background: var(--ui);
+            color: var(--text);
+            outline: none;
+        }
+
+        .color-row {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 8px;
+        }
+
+        .color-chip {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 4px;
+            font-size: 10px;
+            color: var(--muted);
+        }
+
+        .color-chip input[type="color"] {
+            width: 100%;
+            height: 28px;
+            padding: 0;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            background: transparent;
+            cursor: pointer;
+        }
+
+        .pop-actions {
+            display: flex;
+            justify-content: space-between;
+            gap: 8px;
+            padding-top: 4px;
+        }
+
+        .pop-btn {
+            flex: 1;
+            padding: 7px 10px;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+            background: var(--ui);
+            color: var(--text);
+            cursor: pointer;
+            font-size: 11px;
+        }
+
+        .pop-btn:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        /* Editor */
         #scroll-container {
             height: 100vh;
             width: 100%;
             overflow-y: auto;
         }
 
+        #writing-area {
+            width: 92%;
+            max-width: var(--editor-width, 700px);
+            margin: 0 auto;
+            padding: 132px 24px 50vh 24px;
+            outline: none;
+            line-height: var(--editor-lh, 1.85);
+            letter-spacing: -0.01em;
+            font-size: 20px;
+            min-height: 100vh;
+            font-family: 'Courier Prime', 'Courier New', monospace;
+        }
+
+        #writing-area:empty::before {
+            content: "Begin writing…";
+            color: var(--muted);
+            opacity: 0.55;
+            pointer-events: none;
+        }
+
         #footer {
             position: fixed;
-            bottom: 25px;
-            left: 30px;
-            right: 30px;
+            bottom: 20px;
+            left: 28px;
+            right: 28px;
             display: flex;
             justify-content: flex-end;
-            font-family: monospace;
+            font-family: 'JetBrains Mono', monospace;
             font-size: 11px;
-            opacity: 0.6;
+            color: var(--muted);
             pointer-events: none;
-            gap: 15px;
-            letter-spacing: 1px;
+            gap: 16px;
+            letter-spacing: 0.08em;
         }
 
         #modal {
             position: fixed;
             inset: 0;
-            background: rgba(0, 0, 0, 0.96);
+            background: rgba(0, 0, 0, 0.85);
             display: none;
             align-items: center;
             justify-content: center;
@@ -370,9 +533,30 @@
         }
 
         .modal-box {
-            background: var(--ui);
-            padding: 35px;
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 28px;
             width: 340px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .modal-box input {
+            width: 100%;
+            padding: 11px 12px;
+            border-radius: 6px;
+            background: var(--bg);
+            color: var(--text);
+            border: 1px solid var(--border);
+            outline: none;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 12px;
+        }
+
+        .modal-box input:focus {
+            border-color: var(--accent);
         }
     </style>
 </head>
@@ -380,7 +564,9 @@
 <body id="main-body" onmousedown="stopAlarm()">
 
     <div id="sidebar">
-        <div class="sidebar-header">HISTORY <span style="float:right; cursor:pointer" onclick="toggleSidebar()">✕</span>
+        <div class="sidebar-header">
+            HISTORY
+            <span style="float:right; cursor:pointer; color:var(--text);" onclick="toggleSidebar()">✕</span>
         </div>
         <input type="text" id="search-box" placeholder="Search entries or #tags..." oninput="filterHistory()">
         <div id="history-list"></div>
@@ -388,19 +574,25 @@
 
     <header id="top-bar">
         <div class="nav-group">
-            <button class="zen-circle" onclick="toggleSidebar()" title="History">☰</button>
+            <button class="zen-circle" onclick="toggleSidebar()" title="History">
+                <svg viewBox="0 0 24 24">
+                    <line x1="3" y1="6" x2="21" y2="6"></line>
+                    <line x1="3" y1="12" x2="21" y2="12"></line>
+                    <line x1="3" y1="18" x2="21" y2="18"></line>
+                </svg>
+            </button>
             <input type="text" id="tag-in" placeholder="#tags" title="Current Tags">
         </div>
 
         <div id="audio-deck">
             <button onclick="togglePlay()" id="pp-btn" class="svg-btn" title="Play/Pause">
-                <svg id="pp-svg" width="16" height="16" viewBox="0 0 24 24" stroke-width="1.5" stroke-linecap="round"
+                <svg id="pp-svg" width="16" height="16" viewBox="0 0 24 24" stroke-width="1.6" stroke-linecap="round"
                     stroke-linejoin="round">
                     <polygon id="pp-path" points="5 3 19 12 5 21 5 3"></polygon>
                 </svg>
             </button>
             <button onclick="stopAudio()" class="svg-btn" title="Stop">
-                <svg width="14" height="14" viewBox="0 0 24 24" stroke-width="1.5" stroke-linecap="round"
+                <svg width="14" height="14" viewBox="0 0 24 24" stroke-width="1.6" stroke-linecap="round"
                     stroke-linejoin="round">
                     <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
                 </svg>
@@ -417,7 +609,7 @@
                     oninput="player.volume = this.value">
             </div>
             <span id="cur-time"
-                style="font-size:9px; font-family:monospace; min-width:70px; text-align:right; opacity:0.6;">0:00/0:00</span>
+                style="font-size:10px; font-family:'JetBrains Mono', monospace; min-width:74px; text-align:right; opacity:0.7;">0:00/0:00</span>
         </div>
 
         <div class="nav-group">
@@ -439,16 +631,17 @@
 
             <button class="zen-circle" onclick="toggleFullscreen()" title="Fullscreen">
                 <svg viewBox="0 0 24 24">
-                    <path
-                        d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3">
-                    </path>
+                    <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
                 </svg>
             </button>
 
             <button class="zen-circle" id="copy-btn" onclick="copyText()" title="Copy Text">
-                <svg viewBox="0 0 24 24">
+                <svg class="icon-default" viewBox="0 0 24 24">
                     <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
                     <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                </svg>
+                <svg class="icon-check" viewBox="0 0 24 24">
+                    <polyline points="20 6 9 17 4 12"></polyline>
                 </svg>
             </button>
 
@@ -460,17 +653,17 @@
                 </svg>
             </button>
 
-            <button class="zen-circle" onclick="cycleFont()" title="Font Type">
+            <button class="zen-circle" onclick="toggleStylePopover()" title="Refine Typography & Colours">
                 <svg viewBox="0 0 24 24">
-                    <polyline points="4 7 4 4 20 4 20 7"></polyline>
-                    <line x1="9" y1="20" x2="15" y2="20"></line>
-                    <line x1="12" y1="4" x2="12" y2="20"></line>
-                </svg>
-            </button>
-
-            <button class="zen-circle" onclick="cycleSize()" title="Font Size">
-                <svg viewBox="0 0 24 24">
-                    <path d="M4 19h16M6 16V6h12v10M6 11h12"></path>
+                    <line x1="4" y1="21" x2="4" y2="14"></line>
+                    <line x1="4" y1="10" x2="4" y2="3"></line>
+                    <line x1="12" y1="21" x2="12" y2="12"></line>
+                    <line x1="12" y1="8" x2="12" y2="3"></line>
+                    <line x1="20" y1="21" x2="20" y2="16"></line>
+                    <line x1="20" y1="12" x2="20" y2="3"></line>
+                    <line x1="1" y1="14" x2="7" y2="14"></line>
+                    <line x1="9" y1="8" x2="15" y2="8"></line>
+                    <line x1="17" y1="16" x2="23" y2="16"></line>
                 </svg>
             </button>
 
@@ -498,13 +691,48 @@
             <button class="zen-circle" onclick="openSettings()" title="Settings">
                 <svg viewBox="0 0 24 24">
                     <circle cx="12" cy="12" r="3"></circle>
-                    <path
-                        d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .69.41 1.31 1.03 1.51h.07a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.07a1.65 1.65 0 0 0-1.03 1.51z">
-                    </path>
+                    <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .69.41 1.31 1.03 1.51h.07a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.07a1.65 1.65 0 0 0-1.03 1.51z"></path>
                 </svg>
             </button>
         </div>
     </header>
+
+    <div id="style-popover" onclick="event.stopPropagation()">
+        <div class="pop-row">
+            <label for="font-select">Font</label>
+            <select id="font-select" onchange="applyCustomStyle()">
+                <option value="'Courier Prime', 'Courier New', monospace">Courier Prime</option>
+                <option value="'Special Elite', 'Courier New', monospace">Special Elite</option>
+                <option value="'IBM Plex Mono', monospace">IBM Plex Mono</option>
+                <option value="'JetBrains Mono', monospace">JetBrains Mono</option>
+                <option value="'Lora', Georgia, serif">Lora (Editorial Serif)</option>
+                <option value="'Newsreader', Georgia, serif">Newsreader (Book Serif)</option>
+                <option value="'Inter', -apple-system, sans-serif">Inter (Clean Sans)</option>
+                <option value="'Atkinson Hyperlegible', sans-serif">Atkinson Hyperlegible</option>
+            </select>
+        </div>
+        <div class="pop-row">
+            <label>Font Size <span id="val-size">20px</span></label>
+            <input type="range" id="size-range" min="15" max="34" step="1" value="20" oninput="applyCustomStyle()">
+        </div>
+        <div class="pop-row">
+            <label>Line Height <span id="val-lh">1.85</span></label>
+            <input type="range" id="lh-range" min="1.35" max="2.4" step="0.05" value="1.85" oninput="applyCustomStyle()">
+        </div>
+        <div class="pop-row">
+            <label>Column Width <span id="val-width">700px</span></label>
+            <input type="range" id="width-range" min="520" max="980" step="20" value="700" oninput="applyCustomStyle()">
+        </div>
+        <div class="color-row">
+            <label class="color-chip">Accent<input type="color" id="col-accent" oninput="applyCustomStyle()"></label>
+            <label class="color-chip">Text<input type="color" id="col-text" oninput="applyCustomStyle()"></label>
+            <label class="color-chip">Canvas<input type="color" id="col-bg" oninput="applyCustomStyle()"></label>
+        </div>
+        <div class="pop-actions">
+            <button class="pop-btn" onclick="resetCustomStyle()">Reset</button>
+            <button class="pop-btn" onclick="toggleStylePopover()">Done</button>
+        </div>
+    </div>
 
     <div id="scroll-container">
         <div id="writing-area" contenteditable="true" spellcheck="false" autofocus></div>
@@ -518,67 +746,92 @@
 
     <div id="modal">
         <div class="modal-box">
-            <input type="password" id="set-token" placeholder="GitHub Token"
-                style="width:100%; margin-bottom:12px; padding:12px; background:var(--bg); color:var(--text); border:1px solid var(--text); outline:none;">
-            <input type="text" id="set-repo" placeholder="user/repo"
-                style="width:100%; margin-bottom:12px; padding:12px; background:var(--bg); color:var(--text); border:1px solid var(--text); outline:none;">
+            <input type="password" id="set-token" placeholder="GitHub Token">
+            <input type="text" id="set-repo" placeholder="user/repo">
             <button onclick="saveSettings()"
-                style="width:100%; padding:12px; background:var(--accent); color:white; border:none; cursor:pointer; font-family:monospace; font-size:11px;">ESTABLISH
-                CONNECTION</button>
+                style="width:100%; padding:11px; background:var(--accent); color:#0b0f0d; font-weight:600; border:none; border-radius:6px; cursor:pointer; font-family:'JetBrains Mono', monospace; font-size:11px;">
+                ESTABLISH CONNECTION
+            </button>
         </div>
     </div>
 
     <script>
-        const editor = document.getElementById('writing-area'), player = new Audio(), canvas = document.getElementById('wave-canvas');
+        const editor = document.getElementById('writing-area');
+        const player = new Audio();
+        const canvas = document.getElementById('wave-canvas');
         let fullHistory = [];
+        let timerInterval = null;
+
+        const FONTS = [
+            "'Courier Prime', 'Courier New', monospace",
+            "'Special Elite', 'Courier New', monospace",
+            "'IBM Plex Mono', monospace",
+            "'JetBrains Mono', monospace",
+            "'Lora', Georgia, serif",
+            "'Newsreader', Georgia, serif",
+            "'Inter', -apple-system, sans-serif",
+            "'Atkinson Hyperlegible', sans-serif"
+        ];
+
+        function bytesToBase64(bytes) {
+            let bin = '';
+            const chunk = 0x8000;
+            for (let i = 0; i < bytes.length; i += chunk) {
+                bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+            }
+            return btoa(bin);
+        }
 
         // --- GITHUB ---
         async function sync() {
             const token = localStorage.getItem('v_token'), repo = localStorage.getItem('v_repo');
             if (!token || !repo) return openSettings();
-            document.getElementById('sync-btn').innerText = "○";
+
+            const syncBtn = document.getElementById('sync-btn');
+            syncBtn.classList.remove('is-synced');
+            syncBtn.classList.add('is-syncing');
 
             const url = `https://api.github.com/repos/${repo}/contents/vault.json`;
             const textContent = editor.innerText.trim();
             const tagContent = document.getElementById('tag-in').value;
-            const newEntryId = Date.now();
-            const newEntryDate = new Date().toISOString();
+            const entryObj = { id: Date.now(), date: new Date().toISOString(), text: textContent, tags: tagContent };
 
             try {
                 const res = await fetch(url, { headers: { 'Authorization': `Bearer ${token}` } });
-                let sha = "", content = [];
+                let sha = '', content = [];
                 if (res.ok) {
                     const j = await res.json();
                     sha = j.sha;
                     content = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(j.content), c => c.charCodeAt(0))));
                 }
-
-                // Push new entry
-                const entryObj = { id: newEntryId, date: newEntryDate, text: textContent, tags: tagContent };
                 content.push(entryObj);
-
                 const bytes = new TextEncoder().encode(JSON.stringify(content, null, 2));
 
-                await fetch(url, {
+                const putRes = await fetch(url, {
                     method: 'PUT',
                     headers: { 'Authorization': `Bearer ${token}` },
-                    body: JSON.stringify({ message: "Sync journal entry", content: btoa(String.fromCharCode(...bytes)), sha })
+                    body: JSON.stringify({ message: 'Sync journal entry', content: bytesToBase64(bytes), sha })
                 });
+                if (!putRes.ok) throw new Error('PUT failed');
 
-                // Instantly update local history array and re-render sidebar without waiting for a re-fetch
-                fullHistory.unshift(entryObj);
+                fullHistory.push(entryObj);
                 renderHistory(fullHistory);
+                editor.innerText = '';
+                document.getElementById('tag-in').value = '';
+                updateStats();
 
-                editor.innerText = "";
-                document.getElementById('tag-in').value = "";
+                syncBtn.classList.add('is-synced');
+                setTimeout(() => syncBtn.classList.remove('is-synced'), 1600);
             } catch (e) {
-                alert("Sync Error");
+                alert('Sync Error');
+            } finally {
+                syncBtn.classList.remove('is-syncing');
             }
-            document.getElementById('sync-btn').innerText = "◈";
         }
 
         async function deleteEntry(id, e) {
-            e.stopPropagation(); if (!confirm("Discard entry?")) return;
+            e.stopPropagation();
+            if (!confirm('Discard entry?')) return;
             const token = localStorage.getItem('v_token'), repo = localStorage.getItem('v_repo');
             const res = await fetch(`https://api.github.com/repos/${repo}/contents/vault.json`, { headers: { 'Authorization': `Bearer ${token}` } });
             if (res.ok) {
@@ -586,14 +839,18 @@
                 let content = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(j.content), c => c.charCodeAt(0))));
                 content = content.filter(i => i.id !== id);
                 const bytes = new TextEncoder().encode(JSON.stringify(content, null, 2));
-                await fetch(`https://api.github.com/repos/${repo}/contents/vault.json`, { method: 'PUT', headers: { 'Authorization': `Bearer ${token}` }, body: JSON.stringify({ message: "Delete", content: btoa(String.fromCharCode(...bytes)), sha: j.sha }) });
+                await fetch(`https://api.github.com/repos/${repo}/contents/vault.json`, {
+                    method: 'PUT',
+                    headers: { 'Authorization': `Bearer ${token}` },
+                    body: JSON.stringify({ message: 'Delete', content: bytesToBase64(bytes), sha: j.sha })
+                });
                 loadHistory();
             }
         }
 
         async function loadHistory() {
             const token = localStorage.getItem('v_token'), repo = localStorage.getItem('v_repo');
-            if (!token) return;
+            if (!token || !repo) return;
             const res = await fetch(`https://api.github.com/repos/${repo}/contents/vault.json`, { headers: { 'Authorization': `Bearer ${token}` } });
             if (res.ok) {
                 const j = await res.json();
@@ -605,10 +862,10 @@
         function renderHistory(data) {
             document.getElementById('history-list').innerHTML = data.slice().reverse().map(h => `
                 <div class="history-item" onclick="loadEntry(${h.id})">
-                    <div style="font-size:8px; opacity:0.4; font-family:monospace; margin-bottom:4px;">
-    ${new Date(h.date).toLocaleDateString()} ${new Date(h.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-</div>
-                    <div class="item-preview">${h.text.substring(0, 35)}...</div>
+                    <div style="font-size:9px; opacity:0.55; font-family:'JetBrains Mono', monospace; margin-bottom:4px;">
+                        ${new Date(h.date).toLocaleDateString()} ${new Date(h.date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </div>
+                    <div class="item-preview">${(h.text || '').slice(0, 48)}</div>
                     <div class="item-tags">${h.tags || ''}</div>
                     <div class="del-btn" onclick="deleteEntry(${h.id}, event)">×</div>
                 </div>
@@ -618,111 +875,234 @@
         function filterHistory() {
             const q = document.getElementById('search-box').value.toLowerCase();
             const tagged = fullHistory.filter(h => h.tags && h.tags.toLowerCase().includes(q));
-            const texted = fullHistory.filter(h => !tagged.includes(h) && h.text.toLowerCase().includes(q));
+            const texted = fullHistory.filter(h => !tagged.includes(h) && (h.text || '').toLowerCase().includes(q));
             renderHistory(q ? [...tagged, ...texted] : fullHistory);
         }
 
         function loadEntry(id) {
             const e = fullHistory.find(i => i.id === id);
-            if (e) { editor.innerText = e.text; document.getElementById('tag-in').value = e.tags || ''; toggleSidebar(); updateStats(); }
+            if (e) {
+                editor.innerText = e.text;
+                document.getElementById('tag-in').value = e.tags || '';
+                toggleSidebar();
+                updateStats();
+            }
         }
 
         // --- AUDIO ---
         document.getElementById('au-in').onchange = (e) => {
-            const file = e.target.files[0]; if (!file) return;
+            const file = e.target.files[0];
+            if (!file) return;
             player.src = URL.createObjectURL(file);
             document.getElementById('audio-deck').style.display = 'flex';
-            drawWave(); player.play(); updatePlayBtn();
+            drawWave();
+            player.play();
+            updatePlayBtn();
         };
         player.ontimeupdate = () => {
-            document.getElementById('play-cursor').style.left = (player.currentTime / player.duration) * 100 + "%";
-            document.getElementById('cur-time').innerText = `${fmt(player.currentTime)}/${fmt(player.duration || 0)}`;
+            if (!player.duration) return;
+            document.getElementById('play-cursor').style.left = (player.currentTime / player.duration) * 100 + '%';
+            document.getElementById('cur-time').innerText = `${fmt(player.currentTime)}/${fmt(player.duration)}`;
         };
-        function fmt(s) { return Math.floor(s / 60) + ":" + Math.floor(s % 60).toString().padStart(2, '0'); }
+        function fmt(s) { return Math.floor(s / 60) + ':' + Math.floor(s % 60).toString().padStart(2, '0'); }
         function drawWave() {
-            const ctx = canvas.getContext('2d'); ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const ctx = canvas.getContext('2d');
+            canvas.width = canvas.clientWidth || 240;
+            canvas.height = canvas.clientHeight || 18;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
             ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--wave').trim();
-            for (let i = 0; i < canvas.width; i += 4) { const h = Math.random() * (canvas.height * 0.5); ctx.fillRect(i, (canvas.height - h) / 2, 1.5, h); }
+            for (let i = 0; i < canvas.width; i += 4) {
+                const h = Math.random() * (canvas.height * 0.72);
+                ctx.fillRect(i, (canvas.height - h) / 2, 2, h);
+            }
         }
         function togglePlay() { player.paused ? player.play() : player.pause(); updatePlayBtn(); }
         function updatePlayBtn() {
             const path = document.getElementById('pp-path');
-            path.setAttribute('points', player.paused ? "5 3 19 12 5 21 5 3" : "6 4 10 4 10 20 6 20 6 4 14 4 18 4 18 20 14 20 14 4");
+            path.setAttribute('points', player.paused ? '5 3 19 12 5 21 5 3' : '6 4 10 4 10 20 6 20 6 4 14 4 18 4 18 20 14 20 14 4');
             path.setAttribute('fill', player.paused ? 'none' : 'currentColor');
         }
         function stopAudio() { player.pause(); player.currentTime = 0; updatePlayBtn(); }
-        function seekAudio(e) { player.currentTime = (e.offsetX / e.currentTarget.clientWidth) * player.duration; }
+        function seekAudio(e) { if (player.duration) player.currentTime = (e.offsetX / e.currentTarget.clientWidth) * player.duration; }
 
-        // --- TOOLS ---
+        // --- TOOLS & REFINEMENT ---
         function copyText() {
             navigator.clipboard.writeText(editor.innerText);
             const btn = document.getElementById('copy-btn');
-            btn.innerText = "✓"; setTimeout(() => btn.innerText = "⎘", 1200);
+            btn.classList.add('is-copied');
+            setTimeout(() => btn.classList.remove('is-copied'), 1200);
         }
-        function cycleFont() {
-            // Curated collection of typewriter and minimal writing fonts
-            const fonts = [
-                "'Courier New', Courier, monospace",             // Classic crisp typewriter
-                "'Special Elite', Courier, monospace",           // Vintage worn typewriter
-                "'American Typewriter', Courier, monospace",     // Clean mechanical typewriter
-                "'Lora', Georgia, serif",                        // Minimal editorial serif
-                "'Inter', -apple-system, sans-serif"             // Modern minimal sans
-            ];
 
-            let current = editor.style.fontFamily;
-            let idx = fonts.findIndex(f => current.toLowerCase().includes(f.split("'")[1]?.toLowerCase() || f.toLowerCase()));
-            let nextIdx = (idx !== -1 ? idx + 1 : 0) % fonts.length;
+        function toggleStylePopover() {
+            const pop = document.getElementById('style-popover');
+            const isOpen = !pop.classList.contains('open');
+            if (isOpen) syncPopoverFromComputed();
+            pop.classList.toggle('open', isOpen);
+        }
 
-            editor.style.fontFamily = fonts[nextIdx];
+        function syncPopoverFromComputed() {
+            const cs = getComputedStyle(document.documentElement);
+            const toHex = (val) => {
+                const tmp = document.createElement('div');
+                tmp.style.color = val.trim();
+                document.body.appendChild(tmp);
+                const rgb = getComputedStyle(tmp).color;
+                tmp.remove();
+                const m = rgb.match(/\d+/g);
+                if (!m || m.length < 3) return '#10b981';
+                return '#' + m.slice(0, 3).map(n => Number(n).toString(16).padStart(2, '0')).join('');
+            };
+            document.getElementById('col-accent').value = toHex(cs.getPropertyValue('--accent'));
+            document.getElementById('col-text').value = toHex(cs.getPropertyValue('--text'));
+            document.getElementById('col-bg').value = toHex(cs.getPropertyValue('--bg'));
         }
-        function cycleSize() {
-            const s = ["16px", "19px", "24px", "32px"];
-            let idx = s.indexOf(editor.style.fontSize || "19px");
-            editor.style.fontSize = s[(idx + 1) % s.length];
+
+        function applyCustomStyle() {
+            const font = document.getElementById('font-select').value;
+            const size = document.getElementById('size-range').value;
+            const lh = document.getElementById('lh-range').value;
+            const width = document.getElementById('width-range').value;
+            const accent = document.getElementById('col-accent').value;
+            const text = document.getElementById('col-text').value;
+            const bg = document.getElementById('col-bg').value;
+
+            editor.style.fontFamily = font;
+            editor.style.fontSize = `${size}px`;
+            document.documentElement.style.setProperty('--editor-lh', lh);
+            document.documentElement.style.setProperty('--editor-width', `${width}px`);
+
+            if (accent) document.documentElement.style.setProperty('--accent', accent);
+            if (text) document.documentElement.style.setProperty('--text', text);
+            if (bg) document.documentElement.style.setProperty('--bg', bg);
+
+            document.getElementById('val-size').innerText = `${size}px`;
+            document.getElementById('val-lh').innerText = lh;
+            document.getElementById('val-width').innerText = `${width}px`;
+
+            localStorage.setItem('sj_style', JSON.stringify({ font, size, lh, width, accent, text, bg }));
+            drawWave();
         }
+
+        function resetCustomStyle() {
+            localStorage.removeItem('sj_style');
+            ['--accent', '--text', '--bg', '--editor-lh', '--editor-width'].forEach(k =>
+                document.documentElement.style.removeProperty(k)
+            );
+            editor.style.fontFamily = FONTS[0];
+            editor.style.fontSize = '20px';
+            document.getElementById('font-select').value = FONTS[0];
+            document.getElementById('size-range').value = 20;
+            document.getElementById('lh-range').value = 1.85;
+            document.getElementById('width-range').value = 700;
+            document.getElementById('val-size').innerText = '20px';
+            document.getElementById('val-lh').innerText = '1.85';
+            document.getElementById('val-width').innerText = '700px';
+            syncPopoverFromComputed();
+            drawWave();
+        }
+
+        function restoreSavedStyle() {
+            const raw = localStorage.getItem('sj_style');
+            if (!raw) return;
+            try {
+                const s = JSON.parse(raw);
+                if (s.font && FONTS.includes(s.font)) document.getElementById('font-select').value = s.font;
+                if (s.size) document.getElementById('size-range').value = s.size;
+                if (s.lh) document.getElementById('lh-range').value = s.lh;
+                if (s.width) document.getElementById('width-range').value = s.width;
+                if (s.accent) document.getElementById('col-accent').value = s.accent;
+                if (s.text) document.getElementById('col-text').value = s.text;
+                if (s.bg) document.getElementById('col-bg').value = s.bg;
+                applyCustomStyle();
+            } catch (_) {}
+        }
+
         function updateStats() {
-            document.getElementById('word-stats').innerText = `${editor.innerText.trim() ? editor.innerText.trim().split(/\s+/).length : 0} WORDS`;
+            const txt = editor.innerText.trim();
+            document.getElementById('word-stats').innerText = `${txt ? txt.split(/\s+/).length : 0} WORDS`;
             document.getElementById('char-stats').innerText = `${editor.innerText.length} CHARACTERS`;
         }
+
         function startTimer() {
-            const m = prompt("Minutes:", "20"); if (!m) return;
-            let s = m * 60; const disp = document.getElementById('timer-display');
-            const int = setInterval(() => {
-                if (s <= 0) { clearInterval(int); disp.innerText = "DONE"; document.documentElement.classList.add('timer-finished'); }
-                else { disp.innerText = `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, '0')}`; s--; }
+            const m = prompt('Minutes:', '20');
+            if (!m) return;
+            clearInterval(timerInterval);
+            let s = Number(m) * 60;
+            const disp = document.getElementById('timer-display');
+            timerInterval = setInterval(() => {
+                if (s <= 0) {
+                    clearInterval(timerInterval);
+                    disp.innerText = 'DONE';
+                    document.documentElement.classList.add('timer-finished');
+                } else {
+                    disp.innerText = `${Math.floor(s / 60)}:${(s % 60).toString().padStart(2, '0')}`;
+                    s--;
+                }
             }, 1000);
         }
+
         function stopAlarm() { document.documentElement.classList.remove('timer-finished'); }
+
         function cycleTheme() {
-            const th = ["dark", "light", "oled", "sepia"];
+            const th = ['dark', 'light', 'oled', 'sepia'];
             const cur = document.documentElement.getAttribute('data-theme');
-            let idx = th.indexOf(cur);
-
-            // If the attribute isn't found (-1), start at index 0, otherwise go to the next one
-            let nextIndex = (idx !== -1 ? idx + 1 : 0) % th.length;
-
-            document.documentElement.setAttribute('data-theme', th[nextIndex]);
-            setTimeout(drawWave, 100);
+            const next = th[(th.indexOf(cur) + 1) % th.length];
+            ['--accent', '--text', '--bg'].forEach(k => document.documentElement.style.removeProperty(k));
+            localStorage.removeItem('sj_style');
+            document.documentElement.setAttribute('data-theme', next);
+            syncPopoverFromComputed();
+            setTimeout(drawWave, 60);
         }
+
         function insertStamp() {
             const d = new Date();
-            document.execCommand('insertText', false, `[${d.toLocaleDateString()} ${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}] `);
+            const stamp = `[${d.toLocaleDateString()} ${d.getHours().toString().padStart(2, '0')}:${d.getMinutes().toString().padStart(2, '0')}] `;
+            const sel = window.getSelection();
+            if (!sel || !sel.rangeCount) {
+                editor.append(stamp);
+            } else {
+                const range = sel.getRangeAt(0);
+                range.deleteContents();
+                const node = document.createTextNode(stamp);
+                range.insertNode(node);
+                range.setStartAfter(node);
+                range.collapse(true);
+                sel.removeAllRanges();
+                sel.addRange(range);
+            }
+            updateStats();
         }
+
         function toggleSidebar() { document.getElementById('sidebar').classList.toggle('open'); }
         function openSettings() { document.getElementById('modal').style.display = 'flex'; }
         function saveSettings() {
             localStorage.setItem('v_token', document.getElementById('set-token').value);
             localStorage.setItem('v_repo', document.getElementById('set-repo').value);
-            document.getElementById('modal').style.display = 'none'; loadHistory();
+            document.getElementById('modal').style.display = 'none';
+            loadHistory();
         }
         function downloadText() {
-            const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([editor.innerText], { type: 'text/plain' }));
-            a.download = `entry_${Date.now()}.txt`; a.click();
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([editor.innerText], { type: 'text/plain' }));
+            a.download = `entry_${Date.now()}.txt`;
+            a.click();
         }
-        function toggleFullscreen() { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); }
+        function toggleFullscreen() {
+            document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+        }
+
+        document.addEventListener('click', (e) => {
+            const pop = document.getElementById('style-popover');
+            if (pop.classList.contains('open') && !e.target.closest('#style-popover') && !e.target.closest('[title="Refine Typography & Colours"]')) {
+                pop.classList.remove('open');
+            }
+        });
 
         editor.addEventListener('input', updateStats);
-        window.onload = loadHistory;
+        window.onload = () => {
+            restoreSavedStyle();
+            loadHistory();
+        };
     </script>
 </body>
 
