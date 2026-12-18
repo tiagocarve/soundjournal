@@ -4,30 +4,34 @@
     <meta charset="UTF-8">
     <title>LoopScout | V1.8</title>
     <style>
-        :root[data-theme="light"] { --bg: #f9f9f7; --text: #333; --ui: #ededeb; --accent: #268bd2; --wave: #268bd2; --btn-bg: rgba(0,0,0,0.05); }
-        :root[data-theme="dark"] { --bg: #0a0a0a; --text: #999; --ui: #151515; --accent: #00d4ff; --wave: #00d4ff; --btn-bg: rgba(255,255,255,0.02); }
+        :root[data-theme="light"] { --bg: #f4f4f1; --text: #2c3138; --ui: #ffffff; --accent: #1d6fa5; --wave: #0f4c81; --wave-bg: #e7ecef; --btn-bg: rgba(0,0,0,0.05); }
+        :root[data-theme="dark"] { --bg: #060709; --text: #a1a8b3; --ui: #191c22; --accent: #00d4ff; --wave: #00d4ff; --wave-bg: rgba(0,0,0,0.4); --btn-bg: rgba(255,255,255,0.04); }
 
         * { box-sizing: border-box; transition: background 0.3s, color 0.3s; }
         body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; overflow: hidden; }
 
-        #deck { width: 660px; padding: 40px; background: var(--ui); border-radius: 12px; text-align: center; border: 1px solid rgba(255,255,255,0.05); position: relative; box-shadow: 0 40px 80px rgba(0,0,0,0.5); user-select: none; }
+        #deck { width: 660px; padding: 40px; background: var(--ui); border-radius: 12px; text-align: center; border: 1px solid rgba(255,255,255,0.13); position: relative; box-shadow: 0 24px 70px rgba(0,0,0,0.8), 0 0 0 1px rgba(0,0,0,0.6); user-select: none; }
         .header-stat { font-size: 9px; letter-spacing: 6px; margin-bottom: 25px; opacity: 0.4; font-weight: 700; text-transform: uppercase; }
         
-        #wave-wrapper { width: 100%; height: 150px; margin: 20px 0; position: relative; background: rgba(0,0,0,0.4); cursor: crosshair; border-radius: 6px; overflow: hidden; touch-action: none; }
+        #wave-wrapper { width: 100%; height: 150px; margin: 20px 0; position: relative; background: var(--wave-bg); cursor: crosshair; border-radius: 6px; overflow: hidden; touch-action: none; border: 1px solid rgba(128,128,128,0.18); }
         #wave-canvas { width: 100%; height: 100%; display: block; }
-        #wave-clip { position: absolute; height: 100%; background: var(--accent); opacity: 0.2; top: 0; pointer-events: none; border-left: 2px solid var(--accent); border-right: 2px solid var(--accent); }
+        #wave-clip { position: absolute; height: 100%; background: var(--accent); opacity: 0.14; top: 0; pointer-events: none; border-left: 2px solid var(--accent); border-right: 2px solid var(--accent); }
      .clip-handle { position: absolute; top: 0; width: 10px; height: 100%; pointer-events: auto; cursor: ew-resize; z-index: 3; }
      .clip-handle.left { left: -5px; }
      .clip-handle.right { right: -5px; }
         
-        .dashboard { display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: 25px; margin-top: 30px; padding: 0 10px; }
-        .slider-stack { display: flex; flex-direction: column; gap: 10px; text-align: left; }
+     .dashboard { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-top: 30px; padding: 0; }
+     .slider-stack { display: flex; flex-direction: column; gap: 10px; text-align: left; min-width: 0; }
+     .slider-stack input[type="range"] { width: 100%; min-width: 0; }
         .slider-label { font-size: 9px; letter-spacing: 1px; opacity: 0.5; display: flex; justify-content: space-between; font-weight: 700; }
         
         input[type="range"] { -webkit-appearance: none; background: rgba(128,128,128,0.2); height: 2px; outline: none; border-radius: 2px; cursor: pointer; }
         input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--accent); border: 3px solid var(--ui); }
 
-        .num-input { background: transparent; border: none; border-bottom: 1px solid rgba(128,128,128,0.3); color: var(--accent); font-family: monospace; font-size: 11px; width: 45px; text-align: right; outline: none; }
+        .num-input { background: transparent; border: none; border-bottom: 1px solid rgba(128,128,128,0.3); color: var(--accent); font-family: monospace; font-size: 11px; width: 45px; text-align: right; outline: none; -moz-appearance: textfield; }
+      .num-input::-webkit-outer-spin-button,
+      .num-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+      .shortcuts-hint { margin-top: 14px; font-size: 9px; letter-spacing: 1.4px; opacity: 0.35; font-family: monospace; line-height: 1.6; }
 
         .ctrl-group { margin-top: 40px; display: flex; justify-content: center; gap: 15px; align-items: center; }
         .transport-btn { width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(128,128,128,0.2); background: var(--btn-bg); cursor: pointer; color: var(--text); display: flex; align-items: center; justify-content: center; outline: none; }
@@ -68,6 +72,10 @@
             <div class="slider-stack">
                 <div class="slider-label">SPEED <span><input type="number" id="speed-num" class="num-input" value="1.0" step="0.1" oninput="syncInputs('speed')">x</span></div>
                 <input type="range" id="speed-slider" min="0.2" max="2.0" step="0.01" value="1.0" oninput="syncInputs('speed')">
+            </div>
+            <div class="slider-stack">
+                <div class="slider-label">PITCH <span><input type="number" id="pitch-num" class="num-input" value="0" step="1" min="-12" max="12" oninput="syncInputs('pitch')">st</span></div>
+                <input type="range" id="pitch-slider" min="-12" max="12" step="1" value="0" oninput="syncInputs('pitch')">
             </div>
             <div class="slider-stack">
                 <div class="slider-label">DURATION <span><input type="number" id="dur-num" class="num-input" value="3.0" step="0.1" oninput="syncInputs('dur')">s</span></div>
@@ -115,6 +123,9 @@
         <div class="slot-bar" id="history-bar" style="margin-top:8px;opacity:0.75;"></div>
         <button class="reset-btn" onclick="resetControls()">↺</button>
         <div id="file-info">DROP OR LOAD AUDIO</div>
+        <div id="file-info">DROP OR LOAD AUDIO</div>
+      <div class="shortcuts-hint">SPACE PLAY · R RAND · I REV · ←/→ NUDGE (SHIFT 0.5S) · [/] DUR · ESC STOP · SHIFT+CLICK/R-CLICK SLOT</div>
+      <button class="reset-btn" onclick="resetControls()">↺</button>
         <input type="file" id="au-in" hidden accept="audio/*">
     </div>
 
@@ -157,7 +168,7 @@
                     if (d < min) min = d;
                     if (d > max) max = d;
                 }
-                dpt.globalAlpha = 0.6;
+                dpt.globalAlpha = document.documentElement.getAttribute('data-theme') === 'light' ? 0.92 : 0.72;
                 dpt.fillRect(i, (1 + min) * (canv.offsetHeight / 2), 1, Math.max(1, (max - min) * (canv.offsetHeight / 2)));
             }
         }
@@ -361,14 +372,19 @@
           targetGain = Number.isFinite(rawV) ? Math.max(0, rawV) : 1.0;
           const s = Number.isFinite(rawS) ? Math.max(0.1, rawS) : 1.0;
           if (gainNode && ctx) gainNode.gain.setTargetAtTime(targetGain, ctx.currentTime, 0.015);
-          if (source && ctx) source.playbackRate.setTargetAtTime(s, ctx.currentTime, 0.015);
+          const pitchSt = parseFloat(document.getElementById('pitch-slider')?.value) || 0;
+          if (source && ctx) {
+              source.playbackRate.setTargetAtTime(s, ctx.currentTime, 0.015);
+              if (source.detune) source.detune.setTargetAtTime(pitchSt * 100, ctx.currentTime, 0.015);
+          }
           updateUI();
       }
         function resetControls() {
             document.getElementById('vol-slider').value = 1.0;
             document.getElementById('speed-slider').value = 1.0;
-            document.getElementById('dur-slider').value = 3.0;
-            syncInputs('vol'); syncInputs('speed'); syncInputs('dur');
+          document.getElementById('pitch-slider').value = 0;
+          document.getElementById('dur-slider').value = 3.0;
+          syncInputs('vol'); syncInputs('speed'); syncInputs('pitch'); syncInputs('dur');
             isReversed = false; document.getElementById('rev-btn').classList.remove('active');
             if (isPlaying) restart();
         }
@@ -439,6 +455,8 @@
           gainNode.gain.linearRampToValueAtTime(targetGain, ctx.currentTime + 0.008);
 
           source.playbackRate.value = parseFloat(document.getElementById('speed-slider').value) || 1.0;
+          const pitchSt = parseFloat(document.getElementById('pitch-slider')?.value) || 0;
+          if (source.detune) source.detune.value = pitchSt * 100;
           source.start(0); startPlayhead(dur);
           isPlaying = true;
           document.getElementById('play-svg').innerHTML = '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
@@ -611,6 +629,12 @@
              if (isPlaying) restart();
          }
      });
+     if (typeof ResizeObserver !== 'undefined') {
+          const waveObserver = new ResizeObserver(() => {
+              if (buffer && !isPlaying) drawWave();
+          });
+          waveObserver.observe(document.getElementById('wave-wrapper'));
+      }
     </script>
 </body>
 </html>
