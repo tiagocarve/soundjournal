@@ -70,7 +70,7 @@
       --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
     }
 
-    * {
+    *, *::before, *::after {
       box-sizing: border-box;
       margin: 0;
       padding: 0;
@@ -660,7 +660,27 @@
         </div>
       </div>
 
-      <!-- 10. TapeTriage (tapetriage.html) -->
+     <!-- 10. Eno Flutter (enoflutter.html) -->
+     <div class="tool-card" data-category="audio" data-keywords="enoflutter flutter 4-tape eno loop deck wave slicing tape bus web audio">
+      <div class="tool-card-body">
+        <div class="tool-header">
+          <h2 class="item-title">Flutter</h2>
+          <span class="file-name">enoflutter.html</span>
+        </div>
+        <p class="item-desc">4-tape Eno-inspired ambient loop deck with individual deck play/stop, wave slicing, and tape bus.</p>
+        <div class="item-tags">
+          <span class="tag-badge">Audio Edit</span>
+          <span class="tag-badge">Loops</span>
+          <span class="tag-badge">Eno</span>
+        </div>
+      </div>
+      <div class="tool-footer">
+        <button class="btn" onclick="previewTool('enoflutter.html', 'Flutter')">Preview</button>
+        <a href="enoflutter.html" class="btn btn-accent" target="_blank">Launch ↗</a>
+      </div>
+    </div>
+
+      <!-- 11. TapeTriage (tapetriage.html) -->
       <div class="tool-card" data-category="audio" data-keywords="tapetriage triage rename batch waveform resonic start time duration modified timestamp">
         <div class="tool-card-body">
           <div class="tool-header">
@@ -724,7 +744,7 @@ body {
   <!-- Footer -->
   <footer>
     <span>SOUNDJOURNAL SUITE</span>
-    <span>10 TOOLS INTEGRATED</span>
+    <span>11 TOOLS INTEGRATED</span>
   </footer>
 
   <!-- Interactivity Script -->
@@ -771,7 +791,7 @@ body {
 
       cards.forEach(card => {
         const category = card.getAttribute('data-category');
-        const keywords = card.getAttribute('data-keywords').toLowerCase();
+        const keywords = (card.getAttribute('data-keywords') || '').toLowerCase();
         const textContent = card.innerText.toLowerCase();
 
         const matchesCategory = (activeCategory === 'all' || category === activeCategory);

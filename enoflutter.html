@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FLUTTER // 4-Tape Eno Deck</title>
+  <style>
+    :root[data-theme="dark"] {
+      --bg: #060709; --ui: #14181f; --panel: #1b2029; --text: #cfd6e0; --muted: #7e8796;
+      --accent: #00d4ff; --border: rgba(255,255,255,0.12); --btn: rgba(255,255,255,0.05);
+      --wave-bg: rgba(0,0,0,0.42); --clip: rgba(0,212,255,0.22);
+    }
+    :root[data-theme="light"] {
+      --bg: #f3f4f1; --ui: #ffffff; --panel: #eef1f4; --text: #1f252d; --muted: #5d6775;
+      --accent: #0f4c81; --border: rgba(0,0,0,0.14); --btn: rgba(0,0,0,0.05);
+      --wave-bg: #e5eaee; --clip: rgba(15,76,129,0.18);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; background: var(--bg); color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      display: flex; align-items: center; justify-content: center; padding: 24px;
+    }
+    .app {
+      width: min(980px, 100%); background: var(--ui); border: 1px solid var(--border);
+      border-radius: 14px; padding: 24px; box-shadow: 0 28px 80px rgba(0,0,0,0.55);
+    }
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .title { font-size: 12px; letter-spacing: 4px; text-transform: uppercase; color: var(--muted); }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    button, .file-lbl {
+      background: var(--btn); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 7px 12px; font-size: 11px; cursor: pointer; font-family: inherit;
+    }
+    button:hover, .file-lbl:hover { border-color: var(--accent); color: var(--accent); }
+    button.active { background: var(--accent); color: var(--ui); border-color: var(--accent); font-weight: 700; }
+    .decks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 18px; }
+    @media (max-width: 760px) { .decks { grid-template-columns: 1fr; } }
+    .deck {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 14px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .deck-hdr { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .deck-name { font-size: 11px; letter-spacing: 2px; color: var(--accent); font-weight: 700; }
+    .file-meta { font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 185px; }
+    .wave-wrap {
+      position: relative; width: 100%; height: 64px; border-radius: 6px;
+      background: var(--wave-bg); overflow: hidden; cursor: crosshair; touch-action: none;
+      border: 1px solid var(--border);
+    }
+    canvas.wave { width: 100%; height: 100%; display: block; }
+    .wave-clip {
+      position: absolute; top: 0; height: 100%; background: var(--clip);
+      border-left: 2px solid var(--accent); border-right: 2px solid var(--accent);
+      pointer-events: none;
+    }
+    .clip-handle {
+      position: absolute; top: 0; width: 10px; height: 100%;
+      pointer-events: auto; cursor: ew-resize; z-index: 3;
+    }
+    .clip-handle.left { left: -5px; }
+    .clip-handle.right { right: -5px; }
+    .row { display: grid; grid-template-columns: 74px 1fr 56px; gap: 8px; align-items: center; font-size: 10px; color: var(--muted); }
+    input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+    .ips-bar { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+    .ips-bar button { padding: 5px 8px; font-size: 10px; }
+    .bus {
+      margin-top: 16px; background: var(--panel); border: 1px solid var(--border);
+      border-radius: 10px; padding: 14px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 20px;
+    }
+    @media (max-width: 760px) { .bus { grid-template-columns: 1fr; } }
+    .drop-hint { margin-top: 12px; font-size: 10px; color: var(--muted); text-align: center; letter-spacing: 1.2px; }
+    .status { margin-top: 8px; font-size: 10px; color: var(--accent); text-align: center; min-height: 14px; }
+  </style>
+</head>
+<body>
+  <div class="app" id="dropzone">
+    <div class="top">
+      <div class="title">FLUTTER // 4-TAPE ENO DECK</div>
+      <div class="actions">
+        <button id="master-play" onclick="toggleAll()">PLAY ALL</button>
+        <button onclick="copyDeck1ToAll()">COPY T1 → ALL</button>
+        <button onclick="applyAirportsPreset()">AIRPORTS PHASE</button>
+        <label class="file-lbl">LOAD FILES<input type="file" id="multi-in" accept="audio/*" multiple hidden /></label>
+        <button onclick="exportSession()">SAVE JSON</button>
+        <label class="file-lbl">LOAD JSON<input type="file" id="json-in" accept="application/json" hidden /></label>
+        <button onclick="toggleTheme()">THEME</button>
+      </div>
+    </div>
+
+    <div class="decks" id="decks"></div>
+
+    <div class="bus">
+      <div class="row"><span>WOW (¢)</span><input type="range" id="wow" min="0" max="40" step="0.5" value="8" oninput="syncBus()" /><span id="wow-v">8¢</span></div>
+      <div class="row"><span>FLUTTER</span><input type="range" id="flutter" min="0" max="25" step="0.5" value="4" oninput="syncBus()" /><span id="flutter-v">4¢</span></div>
+      <div class="row"><span>TAPE LP</span><input type="range" id="lp" min="600" max="16000" step="50" value="8000" oninput="syncBus()" /><span id="lp-v">8000Hz</span></div>
+      <div class="row"><span>SPACE SEND</span><input type="range" id="space" min="0" max="1" step="0.01" value="0.30" oninput="syncBus()" /><span id="space-v">0.30</span></div>
+    </div>
+
+    <div class="drop-hint">DRAG ON WAVE TO SELECT LOOP · DRAG EDGES TO TRIM · SHIFT+DRAG HANDLE TO SLIDE · DROP 1–4 AUDIO FILES ANYWHERE</div>
+    <div class="status" id="status">READY</div>
+  </div>
+
+  <script>
+    const DECK_COUNT = 4;
+    let ctx, masterGain, lpNode, satNode, delayNode, delayFb, wetGain, lfoWow, lfoFlutter, wowGain, flutterGain;
+    let dragState = null;
+
+    const state = Array.from({ length: DECK_COUNT }, (_, i) => ({
+      id: i,
+      name: 'EMPTY',
+      buffer: null,
+      source: null,
+      gain: null,
+      playing: false,
+      start: 0,
+      dur: [12, 17, 23, 29][i],
+      speed: 1.0,
+      vol: i === 0 ? 0.85 : 0.7,
+      muted: false,
+      rev: false,
+      xfade: 0.08
+    }));
+
+    function setStatus(msg) {
+      document.getElementById('status').textContent = msg || '';
+    }
+
+    function initAudio() {
+      if (ctx) return;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      ctx = new AudioCtx();
+
+      masterGain = ctx.createGain();
+      masterGain.gain.value = 0.85;
+
+      lpNode = ctx.createBiquadFilter();
+      lpNode.type = 'lowpass';
+      lpNode.frequency.value = parseFloat(document.getElementById('lp').value) || 8000;
+
+      satNode = ctx.createWaveShaper();
+      satNode.curve = makeSaturationCurve(1.1);
+
+      delayNode = ctx.createDelay(2.0);
+      delayNode.delayTime.value = 0.42;
+      delayFb = ctx.createGain();
+      delayFb.gain.value = 0.42;
+      wetGain = ctx.createGain();
+      wetGain.gain.value = parseFloat(document.getElementById('space').value) || 0.3;
+
+      delayNode.connect(delayFb);
+      delayFb.connect(delayNode);
+      delayNode.connect(wetGain);
+      wetGain.connect(masterGain);
+
+      lpNode.connect(satNode);
+      satNode.connect(masterGain);
+      satNode.connect(delayNode);
+      masterGain.connect(ctx.destination);
+
+      // Wow & flutter modulate detune (in cents) — browser-safe & never zeroes playbackRate
+      lfoWow = ctx.createOscillator();
+      lfoWow.frequency.value = 0.22;
+      wowGain = ctx.createGain();
+      wowGain.gain.value = parseFloat(document.getElementById('wow').value) || 8;
+      lfoWow.connect(wowGain);
+      lfoWow.start();
+
+      lfoFlutter = ctx.createOscillator();
+      lfoFlutter.frequency.value = 4.3;
+      flutterGain = ctx.createGain();
+      flutterGain.gain.value = parseFloat(document.getElementById('flutter').value) || 4;
+      lfoFlutter.connect(flutterGain);
+      lfoFlutter.start();
+
+      state.forEach((d) => {
+        d.gain = ctx.createGain();
+        d.gain.gain.value = d.muted ? 0 : d.vol;
+        d.gain.connect(lpNode);
+      });
+    }
+
+    function makeSaturationCurve(amount) {
+      const n = 256, curve = new Float32Array(n);
+      for (let i = 0; i < n; i++) {
+        const x = (i * 2) / n - 1;
+        curve[i] = ((3 + amount) * x * 20 * (Math.PI / 180)) / (Math.PI + amount * Math.abs(x));
+      }
+      return curve;
+    }
+
+    function findZero(data, idx, win = 500) {
+      const s = Math.max(1, idx - win), e = Math.min(data.length - 1, idx + win);
+      let best = idx, bestDist = Infinity;
+      for (let i = s; i < e; i++) {
+        if ((data[i - 1] <= 0 && data[i] >= 0) || (data[i - 1] >= 0 && data[i] <= 0)) {
+          const dist = Math.abs(i - idx);
+          if (dist < bestDist) { bestDist = dist; best = i; }
+        }
+      }
+      return best;
+    }
+
+    function buildSlice(d) {
+      const buf = d.buffer, sr = buf.sampleRate;
+      const ch0 = buf.getChannelData(0);
+      const maxStart = Math.max(0, buf.duration - 0.05);
+      const clampedStart = Math.min(Math.max(0, d.start), maxStart);
+      const clampedDur = Math.max(0.05, Math.min(d.dur, buf.duration - clampedStart));
+
+      const rawStart = Math.floor(clampedStart * sr);
+      const rawEnd = Math.min(buf.length, rawStart + Math.max(64, Math.floor(clampedDur * sr)));
+      const sStart = buf.length > 1000 ? findZero(ch0, rawStart) : rawStart;
+      const sEnd = Math.max(sStart + 64, buf.length > 1000 ? findZero(ch0, rawEnd) : rawEnd);
+      const frames = Math.max(64, sEnd - sStart);
+
+      const out = ctx.createBuffer(buf.numberOfChannels, frames, sr);
+      const xf = Math.min(Math.floor(d.xfade * sr), Math.floor(frames * 0.35));
+
+      for (let c = 0; c < buf.numberOfChannels; c++) {
+        const src = buf.getChannelData(c), dst = out.getChannelData(c);
+        for (let i = 0; i < frames; i++) {
+          const idx = d.rev ? Math.min(buf.length - 1, sEnd - 1 - i) : Math.min(buf.length - 1, sStart + i);
+          dst[i] = src[idx] || 0;
+        }
+        if (xf > 1 && frames > xf * 2) {
+          const tail = dst.slice(frames - xf);
+          for (let i = 0; i < xf; i++) {
+            const t = i / (xf - 1);
+            const fi = Math.sin(t * Math.PI * 0.5), fo = Math.cos(t * Math.PI * 0.5);
+            dst[i] = dst[i] * fi + tail[i] * fo;
+            dst[frames - xf + i] = tail[i] * fo;
+          }
+        }
+      }
+      return out;
+    }
+
+    async function startDeck(i) {
+      initAudio();
+      if (ctx.state === 'suspended') {
+        try { await ctx.resume(); } catch (_) {}
+      }
+      const d = state[i];
+      stopDeck(i, true);
+      if (!d.buffer) {
+        setStatus(`TAPE ${i + 1} IS EMPTY — LOAD AN AUDIO FILE FIRST.`);
+        return;
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buildSlice(d);
+      src.loop = true;
+      src.playbackRate.value = d.speed;
+      if (src.detune) {
+        wowGain.connect(src.detune);
+        flutterGain.connect(src.detune);
+      }
+      src.connect(d.gain);
+      src.start(0);
+      d.source = src;
+      d.playing = true;
+      updateMasterButton();
+      syncDeckUI(i);
+      setStatus(`TAPE ${i + 1} PLAYING (${d.dur.toFixed(2)}s FROM ${d.start.toFixed(2)}s)`);
+    }
+
+    function stopDeck(i, silent = false) {
+      const d = state[i];
+      if (d.source) {
+        try { d.source.stop(); } catch (_) {}
+        try { d.source.disconnect(); } catch (_) {}
+        d.source = null;
+      }
+      d.playing = false;
+      updateMasterButton();
+      if (!silent) {
+        syncDeckUI(i);
+        setStatus(`TAPE ${i + 1} STOPPED`);
+      }
+    }
+
+    function toggleDeck(i) {
+      if (state[i].playing) stopDeck(i);
+      else startDeck(i);
+    }
+
+    function updateMasterButton() {
+      const anyPlaying = state.some(d => d.playing);
+      const btn = document.getElementById('master-play');
+      btn.textContent = anyPlaying ? 'STOP ALL' : 'PLAY ALL';
+      btn.classList.toggle('active', anyPlaying);
+    }
+
+    async function toggleAll() {
+      initAudio();
+      if (ctx.state === 'suspended') {
+        try { await ctx.resume(); } catch (_) {}
+      }
+      const anyPlaying = state.some(d => d.playing);
+      if (anyPlaying) {
+        state.forEach((_, i) => stopDeck(i, true));
+        state.forEach((_, i) => syncDeckUI(i));
+        setStatus('ALL TAPES STOPPED');
+      } else {
+        const loaded = state.filter(d => d.buffer);
+        if (!loaded.length) {
+          setStatus('LOAD AT LEAST ONE AUDIO FILE FIRST.');
+          return;
+        }
+        for (let i = 0; i < state.length; i++) {
+          if (state[i].buffer) await startDeck(i);
+        }
+        setStatus(`PLAYING ${loaded.length} TAPE${loaded.length > 1 ? 'S' : ''}`);
+      }
+    }
+
+    function setIps(i, ratio) {
+      state[i].speed = ratio;
+      const el = document.getElementById(`spd-${i}`);
+      el.value = ratio.toFixed(2);
+      document.getElementById(`spd-v-${i}`).textContent = ratio.toFixed(2) + 'x';
+      if (state[i].source && ctx) state[i].source.playbackRate.setTargetAtTime(ratio, ctx.currentTime, 0.03);
+    }
+
+    function copyDeck1ToAll() {
+      const base = state[0];
+      if (!base.buffer) {
+        setStatus('LOAD TAPE 1 FIRST TO COPY TO ALL DECKS.');
+        return;
+      }
+      const lengths = [11.3, 15.7, 19.9, 24.1];
+      state.forEach((d, i) => {
+        if (i === 0) return;
+        d.buffer = base.buffer;
+        d.name = `${base.name} (COPY)`;
+        d.dur = Math.min(base.buffer.duration, lengths[i]);
+        d.start = Math.min(Math.max(0, base.buffer.duration - d.dur), i * 1.9);
+        syncDeckUI(i);
+        if (d.playing) startDeck(i);
+      });
+      setStatus('COPIED TAPE 1 TO TAPES 2–4 WITH UNEQUAL LENGTHS.');
+    }
+
+    function applyAirportsPreset() {
+      const lengths = [11.3, 15.7, 19.9, 24.1];
+      const speeds = [1.0, 0.992, 1.007, 0.985];
+      let applied = 0;
+      state.forEach((d, i) => {
+        if (!d.buffer) return;
+        d.dur = Math.min(d.buffer.duration, lengths[i]);
+        d.start = Math.random() * Math.max(0, d.buffer.duration - d.dur);
+        d.speed = speeds[i];
+        d.xfade = 0.25;
+        syncDeckUI(i);
+        if (d.playing) startDeck(i);
+        applied++;
+      });
+      setStatus(applied ? 'APPLIED AIRPORTS PHASE DRIFT.' : 'LOAD AUDIO FIRST.');
+    }
+
+    function syncBus() {
+      const wow = parseFloat(document.getElementById('wow').value);
+      const flt = parseFloat(document.getElementById('flutter').value);
+      const lp = parseFloat(document.getElementById('lp').value);
+      const sp = parseFloat(document.getElementById('space').value);
+      document.getElementById('wow-v').textContent = wow + '¢';
+      document.getElementById('flutter-v').textContent = flt + '¢';
+      document.getElementById('lp-v').textContent = lp + 'Hz';
+      document.getElementById('space-v').textContent = sp.toFixed(2);
+      if (!ctx) return;
+      wowGain.gain.setTargetAtTime(wow, ctx.currentTime, 0.04);
+      flutterGain.gain.setTargetAtTime(flt, ctx.currentTime, 0.04);
+      lpNode.frequency.setTargetAtTime(lp, ctx.currentTime, 0.04);
+      wetGain.gain.setTargetAtTime(sp, ctx.currentTime, 0.04);
+    }
+
+    async function loadFileToDeck(file, i) {
+      initAudio();
+      if (ctx.state === 'suspended') {
+        try { await ctx.resume(); } catch (_) {}
+      }
+      setStatus(`DECODING ${file.name} FOR TAPE ${i + 1}...`);
+      try {
+        const ab = await file.arrayBuffer();
+        const buf = await ctx.decodeAudioData(ab);
+        state[i].buffer = buf;
+        state[i].name = file.name;
+        state[i].start = 0;
+        state[i].dur = Math.min(buf.duration, [12, 17, 23, 29][i]);
+        syncDeckUI(i);
+        if (state[i].playing) startDeck(i);
+        setStatus(`LOADED ${file.name} INTO TAPE ${i + 1} (${buf.duration.toFixed(1)}s).`);
+      } catch (err) {
+        console.error(err);
+        setStatus(`COULD NOT DECODE ${file.name} (TRY WAV OR MP3).`);
+      }
+    }
+
+    /* WAVEFORM DRAG SELECTION + EDGE TRIM + SHIFT-SLIDE */
+    function startWaveDrag(e, i, mode = 'select') {
+      const d = state[i];
+      if (!d.buffer) return;
+      e.stopPropagation();
+      const wrap = document.getElementById(`wave-wrap-${i}`);
+      const rect = wrap.getBoundingClientRect();
+      const xSec = Math.max(0, Math.min(d.buffer.duration, ((e.clientX - rect.left) / rect.width) * d.buffer.duration));
+
+      dragState = {
+        i,
+        mode: (mode !== 'select' && e.shiftKey) ? 'slide' : mode,
+        rect,
+        anchorSec: xSec,
+        anchorX: e.clientX,
+        origStart: d.start,
+        origDur: d.dur
+      };
+      window.addEventListener('mousemove', updateWaveDrag);
+      window.addEventListener('mouseup', endWaveDrag);
+    }
+
+    function updateWaveDrag(e) {
+      if (!dragState) return;
+      const { i, mode, rect, anchorSec, anchorX, origStart, origDur } = dragState;
+      const d = state[i];
+      if (!d.buffer) return;
+
+      if (mode === 'select') {
+        const curr = Math.max(0, Math.min(d.buffer.duration, ((e.clientX - rect.left) / rect.width) * d.buffer.duration));
+        d.start = Math.min(anchorSec, curr);
+        d.dur = Math.max(0.1, Math.abs(curr - anchorSec));
+      } else {
+        const deltaSec = ((e.clientX - anchorX) / rect.width) * d.buffer.duration;
+        if (mode === 'slide') {
+          d.start = Math.max(0, Math.min(d.buffer.duration - origDur, origStart + deltaSec));
+        } else if (mode === 'left') {
+          const origEnd = origStart + origDur;
+          d.start = Math.max(0, Math.min(origEnd - 0.1, origStart + deltaSec));
+          d.dur = origEnd - d.start;
+        } else if (mode === 'right') {
+          d.dur = Math.max(0.1, Math.min(d.buffer.duration - origStart, origDur + deltaSec));
+        }
+      }
+      syncDeckUI(i);
+    }
+
+    function endWaveDrag() {
+      if (!dragState) return;
+      const i = dragState.i;
+      dragState = null;
+      window.removeEventListener('mousemove', updateWaveDrag);
+      window.removeEventListener('mouseup', endWaveDrag);
+      if (state[i].playing) startDeck(i);
+    }
+
+    function drawDeckWave(i) {
+      const d = state[i];
+      const c = document.getElementById(`wave-${i}`);
+      const clip = document.getElementById(`clip-${i}`);
+      if (!c || !clip) return;
+      const g = c.getContext('2d');
+      const w = c.width = Math.max(1, c.clientWidth);
+      const h = c.height = Math.max(1, c.clientHeight);
+      g.clearRect(0, 0, w, h);
+      if (!d.buffer) {
+        clip.style.width = '0%';
+        return;
+      }
+      const data = d.buffer.getChannelData(0);
+      const step = Math.max(1, Math.floor(data.length / w));
+      g.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+      for (let x = 0; x < w; x++) {
+        let min = 1, max = -1;
+        for (let j = 0; j < step; j++) {
+          const v = data[x * step + j] || 0;
+          if (v < min) min = v;
+          if (v > max) max = v;
+        }
+        g.fillRect(x, (1 + min) * h * 0.5, 1, Math.max(1, (max - min) * h * 0.5));
+      }
+      clip.style.left = (d.start / d.buffer.duration) * 100 + '%';
+      clip.style.width = Math.max(0.5, (d.dur / d.buffer.duration) * 100) + '%';
+    }
+
+    function syncDeckUI(i) {
+      const d = state[i];
+      document.getElementById(`meta-${i}`).textContent = d.name;
+      const durEl = document.getElementById(`dur-${i}`);
+      const maxDur = d.buffer ? Math.max(0.1, d.buffer.duration) : 60;
+      durEl.max = maxDur.toFixed(2);
+      d.dur = Math.min(d.dur, maxDur);
+      durEl.value = d.dur.toFixed(2);
+      document.getElementById(`dur-v-${i}`).textContent = d.dur.toFixed(1) + 's';
+      document.getElementById(`spd-${i}`).value = d.speed.toFixed(2);
+      document.getElementById(`spd-v-${i}`).textContent = d.speed.toFixed(2) + 'x';
+      document.getElementById(`vol-${i}`).value = d.vol.toFixed(2);
+      document.getElementById(`vol-v-${i}`).textContent = d.vol.toFixed(2);
+      document.getElementById(`mute-${i}`).classList.toggle('active', d.muted);
+      document.getElementById(`rev-${i}`).classList.toggle('active', d.rev);
+      const pBtn = document.getElementById(`play-${i}`);
+      pBtn.textContent = d.playing ? 'STOP' : 'PLAY';
+      pBtn.classList.toggle('active', d.playing);
+      drawDeckWave(i);
+    }
+
+    function renderDecks() {
+      const wrap = document.getElementById('decks');
+      wrap.innerHTML = state.map((d, i) => `
+        <div class="deck">
+          <div class="deck-hdr">
+            <span class="deck-name">TAPE ${i + 1}</span>
+            <span class="file-meta" id="meta-${i}">${d.name}</span>
+            <label class="file-lbl">WAV<input type="file" accept="audio/*" hidden onchange="if(this.files[0]) loadFileToDeck(this.files[0], ${i})" /></label>
+          </div>
+          <div class="wave-wrap" id="wave-wrap-${i}" onmousedown="startWaveDrag(event, ${i}, 'select')">
+            <canvas class="wave" id="wave-${i}"></canvas>
+            <div class="wave-clip" id="clip-${i}">
+              <div class="clip-handle left" onmousedown="startWaveDrag(event, ${i}, 'left')"></div>
+              <div class="clip-handle right" onmousedown="startWaveDrag(event, ${i}, 'right')"></div>
+            </div>
+          </div>
+          <div class="ips-bar">
+            <button id="play-${i}" onclick="toggleDeck(${i})">PLAY</button>
+            <button onclick="setIps(${i}, 1.5)">15 IPS</button>
+            <button onclick="setIps(${i}, 1.0)">7½ IPS</button>
+            <button onclick="setIps(${i}, 0.5)">3¾ IPS</button>
+            <button id="rev-${i}" onclick="state[${i}].rev=!state[${i}].rev; syncDeckUI(${i}); if(state[${i}].playing) startDeck(${i});">REV</button>
+            <button id="mute-${i}" onclick="state[${i}].muted=!state[${i}].muted; if(state[${i}].gain && ctx) state[${i}].gain.gain.setTargetAtTime(state[${i}].muted?0:state[${i}].vol, ctx.currentTime, 0.02); syncDeckUI(${i});">MUTE</button>
+          </div>
+          <div class="row"><span>LEVEL</span><input type="range" id="vol-${i}" min="0" max="1.2" step="0.01" value="${d.vol}" oninput="state[${i}].vol=+this.value; if(state[${i}].gain && !state[${i}].muted && ctx) state[${i}].gain.gain.setTargetAtTime(state[${i}].vol, ctx.currentTime, 0.02); document.getElementById('vol-v-${i}').textContent=(+this.value).toFixed(2)" /><span id="vol-v-${i}">${d.vol.toFixed(2)}</span></div>
+          <div class="row"><span>SPEED</span><input type="range" id="spd-${i}" min="0.25" max="2" step="0.01" value="${d.speed}" oninput="setIps(${i}, +this.value)" /><span id="spd-v-${i}">${d.speed.toFixed(2)}x</span></div>
+          <div class="row"><span>LENGTH</span><input type="range" id="dur-${i}" min="0.1" max="60" step="0.1" value="${d.dur}" oninput="state[${i}].dur=+this.value; document.getElementById('dur-v-${i}').textContent=(+this.value).toFixed(1)+'s'; drawDeckWave(${i});" onchange="if(state[${i}].playing) startDeck(${i});" /><span id="dur-v-${i}">${d.dur.toFixed(1)}s</span></div>
+        </div>
+      `).join('');
+    }
+
+    function exportSession() {
+      const payload = {
+        bus: {
+          wow: +document.getElementById('wow').value,
+          flutter: +document.getElementById('flutter').value,
+          lp: +document.getElementById('lp').value,
+          space: +document.getElementById('space').value
+        },
+        decks: state.map(({ name, start, dur, speed, vol, muted, rev, xfade }) => ({ name, start, dur, speed, vol, muted, rev, xfade }))
+      };
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' }));
+      a.download = 'flutter-session.json';
+      a.click();
+    }
+
+    document.getElementById('json-in').onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      const data = JSON.parse(await f.text());
+      if (data.bus) {
+        ['wow', 'flutter', 'lp', 'space'].forEach(k => { if (data.bus[k] != null) document.getElementById(k).value = data.bus[k]; });
+        syncBus();
+      }
+      (data.decks || []).forEach((cfg, i) => {
+        if (!state[i]) return;
+        Object.assign(state[i], { start: cfg.start ?? 0, dur: cfg.dur ?? 12, speed: cfg.speed ?? 1, vol: cfg.vol ?? 0.7, muted: !!cfg.muted, rev: !!cfg.rev, xfade: cfg.xfade ?? 0.08 });
+        syncDeckUI(i);
+        if (state[i].playing && state[i].buffer) startDeck(i);
+      });
+      setStatus('LOADED SESSION JSON.');
+    };
+
+    document.getElementById('multi-in').onchange = (e) => {
+      const files = [...e.target.files].slice(0, DECK_COUNT);
+      files.forEach((f, i) => loadFileToDeck(f, i));
+    };
+
+    const dz = document.getElementById('dropzone');
+    dz.ondragover = (e) => e.preventDefault();
+    dz.ondrop = (e) => {
+      e.preventDefault();
+      const files = [...e.dataTransfer.files].filter(f => f.type.startsWith('audio/')).slice(0, DECK_COUNT);
+      files.forEach((f, i) => loadFileToDeck(f, i));
+    };
+
+    function toggleTheme() {
+      const el = document.documentElement;
+      el.setAttribute('data-theme', el.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+      state.forEach((_, i) => drawDeckWave(i));
+    }
+
+    renderDecks();
+  </script>
+</body>
+</html>
