@@ -210,7 +210,7 @@
             z-index: 100;
             background: color-mix(in srgb, var(--bg) 88%, transparent);
             backdrop-filter: blur(10px);
-            border-bottom: 1px solid var(--border);
+            border-bottom: none;
         }
 
         .nav-group {
@@ -495,7 +495,7 @@
             outline: none;
             line-height: var(--editor-lh, 1.85);
             letter-spacing: -0.01em;
-            font-size: 20px;
+            font-size: 18px;
             min-height: 100vh;
             font-family: 'Courier Prime', 'Courier New', monospace;
         }
@@ -581,7 +581,7 @@
                     <line x1="3" y1="18" x2="21" y2="18"></line>
                 </svg>
             </button>
-            <input type="text" id="tag-in" placeholder="#tags" title="Current Tags">
+            <input type="text" id="tag-in" name="journal-tags" placeholder="#tags" title="Current Tags" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
         </div>
 
         <div id="audio-deck">
@@ -712,8 +712,8 @@
             </select>
         </div>
         <div class="pop-row">
-            <label>Font Size <span id="val-size">20px</span></label>
-            <input type="range" id="size-range" min="15" max="34" step="1" value="20" oninput="applyCustomStyle()">
+            <label>Font Size <span id="val-size">18px</span></label>
+            <input type="range" id="size-range" min="15" max="34" step="1" value="18" oninput="applyCustomStyle()">
         </div>
         <div class="pop-row">
             <label>Line Height <span id="val-lh">1.85</span></label>
@@ -989,12 +989,12 @@
                 document.documentElement.style.removeProperty(k)
             );
             editor.style.fontFamily = FONTS[0];
-            editor.style.fontSize = '20px';
+            editor.style.fontSize = '18px';
             document.getElementById('font-select').value = FONTS[0];
-            document.getElementById('size-range').value = 20;
+            document.getElementById('size-range').value = 18;
             document.getElementById('lh-range').value = 1.85;
             document.getElementById('width-range').value = 700;
-            document.getElementById('val-size').innerText = '20px';
+            document.getElementById('val-size').innerText = '18px';
             document.getElementById('val-lh').innerText = '1.85';
             document.getElementById('val-width').innerText = '700px';
             syncPopoverFromComputed();
@@ -1098,9 +1098,16 @@
             }
         });
 
+        function clearTagInput() {
+            const tagIn = document.getElementById('tag-in');
+            if (tagIn) tagIn.value = '';
+        }
+
         editor.addEventListener('input', updateStats);
+        window.addEventListener('pageshow', clearTagInput);
         window.onload = () => {
             restoreSavedStyle();
+            clearTagInput();
             loadHistory();
         };
     </script>
